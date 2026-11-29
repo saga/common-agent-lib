@@ -11,6 +11,7 @@
 | `@saga/agent-tracing` | Agent 轨迹记录、trace/span 关联、Token Usage 聚合、Artifact Reference、敏感信息脱敏、事件载荷限制、SQLite 持久化与查询 | `@saga/agent-contracts` + `node:sqlite` |
 | `@saga/agent-stage-cache` | 阶段级输入指纹、输出完整性、语义校验、原子写入、并发去重与 Manifest 更新 | 无 |
 | **@saga/document-core** | 文档统一契约、预算分批、逻辑分页、翻译结果校验 | 无 |
+| `@saga/agent-fact-check` | Claim、Evidence、引用核查、事实判断、证据覆盖和确定性数字验证 | 无 |
 | `@saga/agent-context` | 确定性 Context 组装、预算控制、来源保留、重复项和省略原因 | 无 |
 | `@saga/agent-context-explorer` | LLM 请求/响应检查、saga AgentEvent / Trajectory 适配、Session 时间轴、Tool 生命周期、Usage / Context Usage、Provenance、Compaction 分析、Ant Design + Ant Design X Debugger | React, antd, @ant-design/x (peer) |
 | `@saga/agent-knowledge` | Knowledge schema、provenance、抽取契约、catalog、deterministic retrieval、safe rendering | `zod` |
@@ -25,6 +26,8 @@
 上表只列入 `packages/*` npm workspace 中的可复用库。`whole/` 下的 Agent Dreaming 与 Rust Agent 是完整、独立构建和运行的功能，不属于这个 workspace，也不依赖仓库里的其它 package。公共库仍可按需独立安装；只有确实需要公共契约的模块才声明单向依赖，例如 agent-tracing 依赖 agent-contracts。不存在一个必须同时安装的“大一统 Agent Framework”。
 
 CodeBuddy / WorkBuddy SDK 的 option 是否生效取决于具体 API surface，而不只是字段名称。跨版本兼容性探针、`query()` 与 V2 Session 的已知差异、上下文窗口配置与会话池边界记录在 [CodeBuddy SDK Compatibility Notes](docs/codebuddy-sdk-compatibility.md)；后续升级应按文档的声明、编译和实际传输三层证据复核。
+
+Fact-checking Agent 的需求分析、领域模型、核查 Pipeline、边界与分阶段计划见 [Fact-checking Agent 设计分析](docs/fact-check-agent-design.md)。
 
 ## 完整独立功能（whole/）
 
