@@ -1,3 +1,5 @@
+import { validateWorkExecutions } from './workers.js';
+import type { FactCheckWorkExecution, FactCheckWorkPlan } from './workers.js';
 import type {
   Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource, EvidenceRelation,
   NumericCheck, VerificationAssessment, CredibilityRating, EntityIdentityAssessment,
@@ -112,6 +114,8 @@ export interface AuditLedger {
   relationEvidenceLinks?: RelationEvidenceLink[];
   credibilityRatings?: CredibilityRating[];
   entityIdentityAssessments?: EntityIdentityAssessment[];
+  workPlan?: FactCheckWorkPlan;
+  workExecutions?: FactCheckWorkExecution[];
   assessments: VerificationAssessment[];
   status: 'partial' | 'completed';
   createdAt: string;
@@ -140,7 +144,8 @@ export type AuditIssueCode =
   | 'relation_evidence_unknown_passage' | 'credibility_unknown_claim'
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
-  | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage';
+  | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage'
+  | 'work_execution_invalid';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -291,6 +296,14 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         issue('relation_assertion_quote_mismatch', 'Relation assertion quote must be traceable to the original Claim text or source quote.', assertion.id, 'relationAssertions.sourceQuote');
       }
     }
+  }
+
+  if (ledger.workPlan) {
+    for (const validationIssue of validateWorkExecutions(ledger.workPlan, ledger.workExecutions ?? [])) {
+      issue('work_execution_invalid', validationIssue, ledger.auditId, 'workExecutions');
+    }
+  } else if ((ledger.workExecutions ?? []).length > 0) {
+    issue('work_execution_invalid', 'Worker executions require their immutable work plan.', ledger.auditId, 'workPlan');
   }
 
   for (const entity of ledger.entityIdentityAssessments ?? []) {
