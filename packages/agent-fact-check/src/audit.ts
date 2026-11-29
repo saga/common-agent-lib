@@ -162,7 +162,11 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   const sourceById = new Map(ledger.sources.map((x) => [x.id, x]));
   const passageById = new Map(ledger.passages.map((x) => [x.id, x]));
   const recordByClaim = new Map<string, ClaimAuditRecord>();
-  const assessmentByClaim = new Map<string, VerificationAssessment>();\n  for (const assessment of ledger.assessments) {\n    const current = assessmentByClaim.get(assessment.claimId);\n    if (!current || Date.parse(assessment.checkedAt) >= Date.parse(current.checkedAt)) assessmentByClaim.set(assessment.claimId, assessment);\n  }
+  const assessmentByClaim = new Map<string, VerificationAssessment>();
+  for (const assessment of ledger.assessments) {
+    const current = assessmentByClaim.get(assessment.claimId);
+    if (!current || Date.parse(assessment.checkedAt) >= Date.parse(current.checkedAt)) assessmentByClaim.set(assessment.claimId, assessment);
+  }
 
   for (const block of ledger.blocks) {
     if (block.disposition === 'excluded' && !block.exclusionReason?.trim()) {
