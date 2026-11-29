@@ -227,8 +227,8 @@ def summarize_entity(
     if name not in graph:
         raise KeyError(f"Unknown graph entity: {name}")
     document_ids = graph.nodes[name].get("source_documents", [])
-    excerpts = "\\n\\n".join(
-        f"[{document_id}]\\n{source_documents[document_id]}"
+    excerpts = "\n\n".join(
+        f"[{document_id}]\n{source_documents[document_id]}"
         for document_id in document_ids
         if document_id in source_documents
     )
@@ -247,7 +247,7 @@ def summarize_entity(
         name,
         graph.nodes[name]["type"],
         excerpts,
-        "\\n".join(sorted(set(relation_lines))),
+        "\n".join(sorted(set(relation_lines))),
     )
     # Profiles are derived summaries, not Evidence passages or verified facts.
     graph.nodes[name]["profile"] = profile.model_dump(mode="json")
