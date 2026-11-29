@@ -108,6 +108,7 @@ export class CopilotFactCheckWorker {
         execution: {
           workItemId: item.id,
           worker,
+          sessionId,
           startedAt,
           completedAt: now(),
           status: 'completed',
@@ -122,6 +123,7 @@ export class CopilotFactCheckWorker {
         execution: {
           workItemId: item.id,
           worker,
+          ...(sessionCreated ? { sessionId } : {}),
           startedAt,
           completedAt: now(),
           status: 'failed',
