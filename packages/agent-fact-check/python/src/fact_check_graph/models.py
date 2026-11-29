@@ -52,6 +52,9 @@ class DocumentGraph(BaseModel):
     chunk_id: str
     content_hash: str | None = None
     extraction_model: str
+    claim_ids: list[str] = Field(default_factory=list)
+    source_location: dict[str, str | int] | None = None
+    source_quote: str | None = None
     entities: list[Entity]
     relations: list[Relation]
 
