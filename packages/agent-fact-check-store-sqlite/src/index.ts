@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -83,6 +83,7 @@ export class SqliteFactCheckStore {
       }
     }
     const capturedAt = input.capturedAt ?? new Date().toISOString();
+    this.db.prepare('INSERT OR IGNORE INTO audits(audit_id,latest_revision,created_at,updated_at) VALUES(?,0,?,?)').run(input.auditId, capturedAt, capturedAt);
     const uri = pathToFileURL(destination).href;
     const existing = this.db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?').get(input.id) as Record<string, unknown> | undefined;
     if (existing) {
