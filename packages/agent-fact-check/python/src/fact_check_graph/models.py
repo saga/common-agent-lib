@@ -63,3 +63,19 @@ class ExtractionSnapshot(BaseModel):
     extractor: str
     prompt_version: str
     documents: list[DocumentGraph]
+
+class TimeRange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: str
+    end: str
+
+
+class EntityProfile(BaseModel):
+    """Cookbook-style synthesized profile; not independently verified evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str
+    key_facts: list[str]
+    time_range: TimeRange
