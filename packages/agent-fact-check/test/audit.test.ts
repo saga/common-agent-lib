@@ -167,3 +167,10 @@ test('does not allow evidence-based verdicts without Claim-Evidence links', () =
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'assessment_without_evidence'));
 });
+
+test('recomputes numeric pass/fail from values and tolerances', () => {
+  const ledger = baseLedger();
+  ledger.numericChecks[0].passed = false;
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'numeric_check_result_mismatch'));
+});
