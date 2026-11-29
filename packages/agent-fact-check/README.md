@@ -13,7 +13,11 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 - Calculate common financial/statistical values with explicit tolerances.
 - Track source dependencies so copied reports are not counted as independent evidence.
 
-## Entity and relation extraction\n\nThe Python subpackage in [`python/`](python/README.md) follows Anthropic's Knowledge Graph Cookbook using Pydantic structured output, Claude `messages.parse()` adapter, post-extraction entity resolution, NetworkX `MultiDiGraph`, JSON snapshots and a gold-set evaluator. Claude is optional; other providers can implement the same adapter contract. Extracted edges are candidate assertions, not verified facts. The Python package is installed independently from `python/` with `pip install -e '.[dev,claude]'`. The architectural decision is recorded in [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md).\n\n## Fact-check Skill
+## Entity and relation extraction
+
+The Python subpackage in [`python/`](python/README.md) follows Anthropic's Knowledge Graph Cookbook using Pydantic structured output, Claude `messages.parse()` adapter, post-extraction entity resolution, NetworkX `MultiDiGraph`, JSON snapshots and a gold-set evaluator. Claude is optional; other providers can implement the same adapter contract. Extracted edges are candidate assertions, not verified facts. The Python package is installed independently from `python/` with `pip install -e '.[dev,claude]'`. The architectural decision is recorded in [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md).
+
+## Fact-check Skill
 
 The reusable agent workflow is maintained at [skills/fact-check/SKILL.md](../../skills/fact-check/SKILL.md). It follows the portable Agent Skills structure used by OpenAI and Anthropic, with domain references loaded only when relevant:
 
@@ -28,7 +32,15 @@ The Skill defines the investigation procedure; this package supplies the stable 
 
 Use `validateAuditLedger` after the Agent has assembled a result and before rendering or persisting it as a completed audit. The validator checks structural traceability and workflow completeness; it does not decide whether a Claim is true.
 
-Citation resolution, identity, access, integrity, locator and Claim support are separate fields. Optional `relationAssertions` preserve extracted graph edges with Claim/source provenance; `relationEvidenceLinks` attach inspected passages directly to individual relations. Use `relationAssertionsFromGraph()` to import the Python NetworkX JSON export. The validator rejects relation records that cannot be traced to a source Claim or inspected passage. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. High-priority Claims can require a counter-evidence search.
+Citation resolution, identity, access, integrity, locator and Claim support are separate fields. Optional `relationAssertions` preserve extracted graph edges with Claim/source provenance; `relationEvidenceLinks` attach inspected passages directly to individual relations. Use `relationAssertionsFromGraph()` to import the Python NetworkX JSON export. The validator rejects relation records that cannot be traced to a source Claim or inspected passage.
+
+## Credibility and assessor attribution
+
+The optional `credibilityRatings` field records qualitative evidence strength for Claims, RelationAssertions and entity identity assessments. It keeps source quality, directness, independence, consistency, temporal relevance and scope match separate. Each rating stores its assessor identity, provider/model/prompt or rule version, rationale, evidence/search references, timestamp and rubric version. These levels are not probabilities that a Claim is true. See [ADR 0018](../../docs/adr/0018-fact-check-provenance-credibility-and-workers.md) and the [credibility rubric](../../docs/fact-check-credibility-rubric.md).
+
+## Isolated worker contracts
+
+`createIsolatedWorkPlan()` creates per-chunk, per-Claim, per-relation or per-entity work items. Each has frozen input references and hashes; sibling outputs and mutable shared memory are disabled by default. `validateWorkExecutions()` checks execution coverage, input hashes and output provenance. The host runtime must still launch separate agent contexts/processes and persist execution records; these contracts alone do not enforce runtime isolation. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. High-priority Claims can require a counter-evidence search.
 
 ```ts
 import { validateAuditLedger } from '@saga/agent-fact-check';
