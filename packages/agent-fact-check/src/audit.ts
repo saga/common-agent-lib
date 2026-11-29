@@ -182,7 +182,7 @@ export type AuditIssueCode =
   | 'citation_identity_unresolved' | 'citation_locator_unverified' | 'citation_passage_source_mismatch'
   | 'citation_support_without_passage' | 'numeric_check_without_claim'
   | 'numeric_check_missing_inputs' | 'numeric_check_invalid' | 'numeric_check_result_mismatch'
-  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp' | 'completed_audit_has_unreadable_blocks'
+  | 'completed_audit_has_open_claims' | 'completed_audit_has_open_relations' | 'completed_audit_missing_timestamp' | 'completed_audit_has_unreadable_blocks'
   | 'missing_block_locator' | 'missing_claim_source_text' | 'no_evidence_without_search'
   | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_passage_not_linked' | 'assessment_without_evidence'
   | 'conflicting_evidence_missing_both_sides'
@@ -587,6 +587,8 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   if (ledger.status === 'completed' && openClaims.length > 0) {
     issue('completed_audit_has_open_claims', 'An audit cannot be completed while Claim research remains open.', ledger.auditId, 'status');
   }
+  const openRelations = (ledger.relationAuditRecords ?? []).filter((x) => !['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(x.status));
+  if (ledger.status === 'completed' && openRelations.length > 0) issue('completed_audit_has_open_relations', 'An audit cannot be completed while relation verification remains open.', ledger.auditId, 'relationAuditRecords');
   if (ledger.status === 'completed' && ledger.blocks.some((x) => x.disposition === 'unreadable')) {
     issue('completed_audit_has_unreadable_blocks', 'An audit with unreadable document blocks cannot be marked completed.', ledger.auditId, 'blocks');
   }
