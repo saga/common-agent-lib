@@ -146,8 +146,14 @@ export function compareCrossDocumentAssertions(
             'The same normalized assertion is affirmed in one document and negated in another.'));
           continue;
         }
-        if (numericComparison && normalizeConsistencyKey(a.unit ?? '') !== normalizeConsistencyKey(b.unit ?? '')) {
-          findings.push(makeFinding('context_incomplete', a, b, 'Numeric assertions use different or incomplete units and cannot be compared safely.'));
+        if (numericComparison && (!a.unit?.trim() || !b.unit?.trim()
+          || normalizeConsistencyKey(a.unit) !== normalizeConsistencyKey(b.unit))) {
+          findings.push(makeFinding('context_incomplete', a, b, 'Numeric assertions use different or missing units and cannot be compared safely.'));
+          continue;
+        }
+        if (numericComparison && (!a.scope?.trim() || !b.scope?.trim()
+          || (!(a.period && b.period && a.period === b.period) && overlap !== true))) {
+          findings.push(makeFinding('context_incomplete', a, b, 'Numeric assertions need an explicit matching scope and reporting period or overlapping validity dates.'));
           continue;
         }
         if (numericComparison && a.value !== b.value) {
