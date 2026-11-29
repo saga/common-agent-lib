@@ -42,11 +42,12 @@ export class SqliteFactCheckStore {
     if (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > 30_000) {
       throw new TypeError('busyTimeoutMs must be an integer between 0 and 30000');
     }
-    const filename = path.resolve(options.filename);
+    const filename = options.filename === ':memory:' ? ':memory:' : path.resolve(options.filename);
     this.artifactDirectory = path.resolve(options.artifactDirectory);
     if (filename !== ':memory:') mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
     mkdirSync(this.artifactDirectory, { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(filename, { timeout });
+    if (filename !== ':memory:') chmodSync(filename, 0o600);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS audits (audit_id TEXT PRIMARY KEY, latest_revision INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);' +
