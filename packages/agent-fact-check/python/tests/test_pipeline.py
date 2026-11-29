@@ -124,3 +124,33 @@ def test_json_snapshot_round_trip(tmp_path: Path):
     loaded = load_snapshot(path)
     assert loaded.documents[0].document_id == "d"
     assert loaded.documents[0].content_hash == document.content_hash
+
+
+def test_relation_edge_retains_claim_and_source_location():
+    from fact_check_graph import extract_document
+
+    quote = "NASA operated Apollo 11."
+    document = extract_document(
+        FakeExtractor(),
+        "doc-claim",
+        quote,
+        extraction_model="fake",
+        claim_ids=["claim-1"],
+        source_location={"page": 2, "paragraph": 4},
+        source_quote=quote,
+    )
+    aliases, canonical = resolve_entity_clusters([document], FakeResolver())
+    graph = build_graph([document], aliases, canonical)
+    edge = graph.edges["NASA", "Apollo 11", "doc-claim:0:0"]
+    assert edge["claim_ids"] == ["claim-1"]
+    assert edge["source_location"] == {"page": 2, "paragraph": 4}
+    assert edge["source_quote"] == quote
+
+
+def test_source_quote_must_match_supplied_chunk():
+    from fact_check_graph import extract_document
+
+    with pytest.raises(ValueError, match="exact substring"):
+        extract_document(
+            FakeExtractor(), "doc", "actual text", source_quote="invented quote"
+        )
