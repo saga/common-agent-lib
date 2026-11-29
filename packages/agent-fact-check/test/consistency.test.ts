@@ -43,8 +43,8 @@ test('keeps scope mismatches separate from contradictions', () => {
 
 test('detects numeric disagreement only with matching unit and scope', () => {
   const findings = compareCrossDocumentAssertions([
-    base('r1', 'doc-1', { value: 100, unit: 'USD' }),
-    base('r2', 'doc-2', { value: 120, unit: 'USD' }),
+    base('r1', 'doc-1', { value: 100, unit: 'USD', period: 'FY2024' }),
+    base('r2', 'doc-2', { value: 120, unit: 'USD', period: 'FY2024' }),
   ]);
   assert.equal(findings[0].kind, 'numeric_conflict');
 });
@@ -67,8 +67,8 @@ test('does not compare different documents when normalized assertion keys differ
 
 test('compares numeric Claim metrics with different reported values', () => {
   const findings = compareCrossDocumentAssertions([
-    base('m1', 'doc-1', { predicate: 'revenue', object: '100 USD', value: 100, unit: 'USD', validFrom: undefined, validTo: undefined }),
-    base('m2', 'doc-2', { predicate: 'revenue', object: '120 USD', value: 120, unit: 'USD', validFrom: undefined, validTo: undefined }),
+    base('m1', 'doc-1', { predicate: 'revenue', object: '100 USD', value: 100, unit: 'USD', period: 'FY2024', validFrom: undefined, validTo: undefined }),
+    base('m2', 'doc-2', { predicate: 'revenue', object: '120 USD', value: 120, unit: 'USD', period: 'FY2024', validFrom: undefined, validTo: undefined }),
   ]);
   assert.equal(findings[0].kind, 'numeric_conflict');
 });
