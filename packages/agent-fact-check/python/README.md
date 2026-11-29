@@ -38,7 +38,7 @@ graph = build_graph([document], alias_map, canonical_info)
 print(serialize_subgraph(graph, "NASA", hops=2))
 ```
 
-For large documents, the caller supplies chunks and invokes `extract_document` once per chunk. Keep chunk boundaries and source offsets in the host parser; this package does not invent offsets or claim that a graph edge is verified evidence. Supply `provider`, `model_version`, `prompt_version`, `extraction_run_id`, `task_id`, `worker_id`, Claim IDs, source location and an exact parser quote where available. These values are copied to graph edges and entity source-mention records and survive JSON graph snapshots.
+For large documents, the caller supplies chunks and invokes `extract_document` once per chunk. Keep chunk boundaries and source offsets in the host parser; this package does not invent offsets or claim that a graph edge is verified evidence. Supply `provider`, `model_version`, `prompt_version`, `extraction_run_id`, `task_id`, `worker_id`, Claim IDs, source location and an exact parser quote where available. These values are copied to graph edges and entity source-mention records and survive JSON graph snapshots. Entity surface forms also receive deterministic exact-string character spans relative to the supplied chunk; map these offsets through the host parser's source map to recover page/paragraph coordinates. No model-generated offset is trusted.
 
 ## Other providers
 
