@@ -179,6 +179,11 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   for (const claim of ledger.claims) {
     const linkedBlocks = ledger.blocks.filter((x) => x.claimIds.includes(claim.id));
     if (linkedBlocks.length === 0) issue('missing_block_coverage', 'Claim is not mapped to an original document block.', claim.id, 'claims');
+    for (const marker of claim.citationMarkers) {
+      if (!ledger.citations.some((x) => x.claimId === claim.id && x.marker === marker)) {
+        issue('citation_marker_unchecked', 'Every citation marker on a Claim requires an explicit citation audit result.', claim.id, 'citations');
+      }
+    }
   }
   for (const block of ledger.blocks) {
     for (const claimId of block.claimIds) {
