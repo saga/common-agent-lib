@@ -267,3 +267,5 @@ export * from './audit.js';
 export * from './evaluation.js';
 
 export * from './graph.js';
+
+export * from './workers.js';
