@@ -13,6 +13,7 @@ const base = (id: string, documentId: string, extra: Partial<ConsistencyAssertio
   sourceAuditId: documentId === 'doc-1' ? 'audit-1' : 'audit-2',
   sourceDocumentId: documentId, sourceQuote: 'Acme acquired Beta.',
   polarity: 'affirmed', scope: 'global', validFrom: '2024-01-01', validTo: '2024-12-31',
+  independenceStatus: 'verified_independent',
   ...extra,
 });
 
@@ -55,10 +56,19 @@ test('detects numeric disagreement only with matching unit, scope and period', (
   assert.equal(findings[0].kind, 'numeric_conflict');
 });
 
+test('does not treat unknown source lineage as independent corroboration', () => {
+  const findings = compareCrossDocumentAssertions([
+    base('r1', 'doc-1', { independenceStatus: 'unknown' }),
+    base('r2', 'doc-2', { independenceStatus: 'unknown' }),
+  ]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].kind, 'independence_unknown');
+});
+
 test('detects shared upstream sources rather than counting duplicate reports as corroboration', () => {
   const findings = compareCrossDocumentAssertions([
-    base('r1', 'doc-1', { sourceLineageIds: ['filing-2024'] }),
-    base('r2', 'doc-2', { sourceLineageIds: ['filing-2024'] }),
+    base('r1', 'doc-1', { sourceLineageIds: ['filing-2024'], independenceStatus: 'known_dependent' }),
+    base('r2', 'doc-2', { sourceLineageIds: ['filing-2024'], independenceStatus: 'known_dependent' }),
   ]);
   assert.equal(findings[0].kind, 'shared_upstream_source');
 });
