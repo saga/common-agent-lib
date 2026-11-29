@@ -199,7 +199,8 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (recordByClaim.has(record.claimId)) issue('duplicate_claim_record', 'Only one current audit record is allowed per Claim.', record.claimId, 'claimRecords');
     recordByClaim.set(record.claimId, record);
     for (const blockId of record.blockIds) {
-      if (!blockIds.has(blockId)) issue('unknown_block', 'Claim audit record refers to an unknown block.', blockId, 'claimRecords.blockIds');\n      else if (!ledger.blocks.find((x) => x.id === blockId)?.claimIds.includes(record.claimId)) issue('claim_block_mismatch', 'Claim audit record includes a block that does not link back to the Claim.', record.claimId, 'claimRecords.blockIds');
+      if (!blockIds.has(blockId)) issue('unknown_block', 'Claim audit record refers to an unknown block.', blockId, 'claimRecords.blockIds');
+      else if (!ledger.blocks.find((x) => x.id === blockId)?.claimIds.includes(record.claimId)) issue('claim_block_mismatch', 'Claim audit record includes a block that does not link back to the Claim.', record.claimId, 'claimRecords.blockIds');
     }
     const assessment = assessmentByClaim.get(record.claimId);
     if (['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(record.status) && !assessment) {
