@@ -1,88 +1,101 @@
-# Fact Check：评估集与账本验证实施计划
+# Fact Check：评估、实体关系抽取与验证实施计划
 
-**状态：P0 已实现，等待本地验证；P1 已启动**  
-**范围：** @saga/agent-fact-check、Fact Check Skill、测试数据与验证脚本。  
-**目标：** 将 Stipple 的确定性检查、Loki 的阶段化核查、article-fact-check 的可审计账本转化为可测试、可复用的实现；不复制其产品 UI、搜索供应商、Agent 编排或技术栈。
+**状态：** Audit Ledger Validator 已实现；Evaluation 初始版本已实现；实体关系抽取待实施。  
+**范围：** `@saga/agent-fact-check`、Fact Check Skill、Python 抽取工具、测试数据与验证脚本。
 
-## 设计决定
+## 核心实现原则
 
-1. 先建立可验证的数据契约，再接模型和检索器。评估集必须能在没有 LLM、搜索 API、数据库的情况下运行。
-2. 账本验证是确定性代码。Validator 检查引用关系、证据定位、核查状态、文档覆盖和数值记录。
-3. 领域 package 保持 provider-neutral。使用 TypeScript 和 Node 内置 API；第一阶段不引入 Zod、数据库、向量库或模型 SDK。宿主可用 Python 做 PDF/表格解析、统计检查和数据集预处理，通过 JSON 与 TS 契约交互。
-4. 状态与事实结论分离。research status（执行是否完成）不能代替 verdict（证据说明什么）。
-5. 不生成文档真实性分数。报告实际覆盖数、缺口和错误类型；评估使用 precision/recall、准确率和漏检率等有明确分母的指标。
-6. 不强制多 Agent。同一接口允许单 Agent、多个并行研究任务或人工研究；合并结果必须经过同一个 Validator。
+以 Anthropic Claude Cookbook 的 [Knowledge Graph Construction with Claude](https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/knowledge_graph) 作为实体关系抽取的默认实现蓝本。优先直接采用其已验证的技术和流程，不另造平行架构。
 
-## 计划
+直接采用的部分：
 
-### P0 — 领域契约与 Ledger Validator（当前阶段）
+1. **Pydantic structured output**：用 Pydantic 定义 Entity、Relation、ExtractedGraph 等 Schema；通过 Claude structured outputs 解析为类型化对象，不用自由文本加正则解析。
+2. **单文档/单 chunk 联合抽取**：一次模型调用同时抽取实体和 subject-predicate-object 关系；实体包含 type、name、description，关系包含 source、predicate、target。
+3. **先抽取、后消歧**：保留各文档的原始实体与关系结果，不在抽取阶段强行合并全局实体。
+4. **按 Entity Type 分组消歧**：使用模型根据名称和 description 对 surface forms 聚类；每个输入名称必须且只能出现在一个 cluster 中；canonical name 采用完整、无歧义的名称。
+5. **消歧失败安全回退**：未被模型分配的名称保留为单实体 cluster；API 失败时保留原名称，不丢节点。对可能的 over-merge 做检查。
+6. **有向多重图**：采用 NetworkX MultiDiGraph；保留方向、不同 predicate 和来源文档，不把多条不同关系压成一条边。
+7. **图查询**：将与问题相关的子图序列化后交给模型进行 multi-hop reasoning，不把整个图无差别塞进上下文。
+8. **Gold Set 评估**：按文档计算 Entity / Relation Precision、Recall、F1，并报告漏抽实体和关系。
+9. **先内存、后持久化**：Cookbook 示例默认在内存中构图，不引入数据库。先用 JSON 保存抽取快照、gold set 和导入导出数据；只有出现跨运行增量更新、共享查询或持久化图服务需求时，再增加 SQLite/Postgres Repository。
 
-- [x] 增加文档快照、内容块、Claim Inventory、研究状态、Search Log、Citation Audit、Evidence Ledger 和 Audit Run 契约。
-- [x] 明确 Citation 的 Resolution、Identity、Access、Integrity、Locator、Support 六个独立维度。
-- [x] 实现纯函数 Validator：唯一 ID、关系完整性、文档块覆盖、Claim 完成条件、Evidence passage 定位、引用状态一致性、反面检索记录、数字输入和公式记录。
-- [x] Validator 返回结构化 issues，不自动修正 Agent 输出，不把 blocked/no evidence 判成 false。
-- [x] 为旧的 Claim / Evidence / Assessment 契约保持兼容；新审计对象作为可选的增量能力。
-- [x] 增加单元测试，覆盖合法账本、漏 Claim、悬空引用、虚构定位、访问受阻误判、无反面检索、未完成却标 completed、重复 ID 和数值检查缺少输入。
-- [x] 更新 README 与 Skill，说明运行时如何调用 Validator。
+允许针对非 Claude Provider 做薄适配：保留同一 Pydantic/JSON Schema 契约，通过 provider 的 JSON Schema structured output 或 tool/function calling 实现；不复制 Claude SDK 的专有 API。Claude 专有的 `messages.parse()`、模型名和参数封装放在 adapter 中，不进入领域模型。
 
-**验收：** 不访问网络、不调用模型，npm test --workspace=@saga/agent-fact-check 可验证全部 P0 规则；非法账本能返回稳定、可定位的 issue code。
+## Fact Check 必须补充的最小扩展
 
-### P1 — Evaluation Dataset 与评估 Runner
+Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。只增加核查所必需的字段，不重造图模型：
 
-- [x] 建立初始版本化 JSON 测试集，覆盖 citation、claim-support、extraction、numeric、counter-evidence、lineage、temporal、scientific-method、audit-completeness；仍需扩充人工复核的真实来源快照。
-- [ ] 每个 Case 保存输入片段、gold Claims、gold Evidence/locators、预期机械检查和人工标注说明；不把搜索快照或模型输出当作唯一真值。
-- [x] 提供 Evaluation Case/Observation 契约、TS 离线指标函数和 CLI Runner。
-- [x] 计算 Claim extraction precision/recall、citation state accuracy、evidence relation accuracy、verdict accuracy、high-priority omission rate 和 audit-validation accuracy。
-- [x] 初始回归用例覆盖“来源真实但不支持 Claim”“Bot Wall”“反面证据缺失”“二手来源重复转载”“过期产品状态”“百分比/百分点混淆”等高价值反例；仍需加入可复核的真实文档与证据快照。
-- [ ] Python 可用于构造/清洗数据集和科学统计；最终测试入口保持 npm/Node 可执行。
+- 每条 Entity Mention / Relation Assertion 保存 document ID、chunk ID 和原文 quote/span。
+- 抽取结果保留 extraction run、model、prompt/schema version 和原始 JSON snapshot。
+- 关系端点必须能映射到本次抽取的实体；无效端点由代码拒绝或列为 validation issue。
+- 保留关系的原始 predicate，不在抽取阶段强制映射到大型固定本体。
+- Fact/Claim 与关系断言分开：原文断言是可追溯记录，canonical graph edge 是消歧后的图视图，不能将抽取结果直接当成已验证事实。
+- Fact Check 的 Evidence 关系继续使用现有 Evidence Ledger；关系抽取必须能追溯到具体原文，不把来源文档名称当作充分证据。
+- 对高风险或冲突关系，增加支持/反驳证据检查；没有证据不能自动推断关系为 false。
 
-**验收：** 一条命令运行离线评估；输出各类别分项指标和失败 Case ID；没有无定义分母的综合 Truth Score。
+这些字段是 Fact Check 审计边界，不应反向改变 Anthropic 的基础抽取模式。
 
-### P2 — Deterministic Document Checks
+## 当前已有实现
 
-- [ ] 引用元数据校验适配接口（DOI/URL 解析由宿主执行，结果进入统一契约）。
-- [ ] 表格/正文重复数字、合计、占比、同比/CAGR 的确定性检查。
-- [ ] 公式、输入、单位、期间、精度和容差可复算。
-- [ ] 解析质量和 OCR/表格抽取不确定性进入 coverage，不把解析失败当成没有内容。
-- [ ] 为 Python 统计检查定义 JSON 输入输出约定；核心 package 不运行不可信模型代码。
+### P0 — Audit Ledger Validator
 
-**验收：** 同一输入始终得到相同检查结果；所有数值差异都能追溯到输入、单位和公式。
+- [x] 文档快照、内容块、Claim Inventory、研究状态、Search Log、Citation Audit、Evidence Ledger 和 Audit Run 契约。
+- [x] Citation 的 Resolution、Identity、Access、Integrity、Locator、Support 六个独立维度。
+- [x] 纯函数 Validator：唯一 ID、关系完整性、文档块覆盖、Claim 完成条件、Evidence passage 定位、引用状态一致性、反面检索记录、数字输入和公式记录。
+- [x] 非法账本返回结构化 issues，不自动修正 Agent 输出，不把 blocked/no evidence 判成 false。
+- [x] 单元测试已添加；**尚需在实际 checkout 中运行 build、typecheck、test 验证**。
 
-### P3 — Agent Pipeline 与宿主接入
+### P1 — Evaluation Dataset 与 Runner
 
-- [ ] 定义可替换阶段契约：Claim extraction、check-worthiness/priority、query planning、retrieval、passage extraction、evidence relation、assessment、omission review。
-- [ ] 阶段输入输出绑定稳定 ID，支持重试和并行，但合并后必须验证引用关系与覆盖。
-- [ ] 提供无特定 SDK 的 TypeScript 示例；Python parser/research tools 通过宿主 adapter 接入。
-- [ ] 加入成本/预算/停止原因记录；未完成任务保持 partial。
-- [ ] 后续再考虑跨文档 Claim 去重、持续更新和证据历史版本。
+- [x] 初始版本化 JSON 测试集。
+- [x] Evaluation Case/Observation 契约、TS 离线指标函数和 CLI Runner。
+- [x] Claim extraction precision/recall、citation state accuracy、evidence relation accuracy、verdict accuracy、high-priority omission rate 和 audit-validation accuracy。
+- [ ] 扩充人工标注的真实文档、来源快照、页码和 evidence locator。
+- [ ] 为 Entity / Relation Extraction 增加独立 Gold Set，采用 Anthropic Cookbook 的 P/R/F1 基线，同时补充 predicate、direction 和 evidence-span 准确率。Anthropic 示例的 Relation 指标只比较 canonicalized source/target，忽略 predicate，因此只能作为连接发现能力的宽松指标，不能单独代表关系语义准确率。
 
-**验收：** 可在 Copilot、CodeBuddy 或普通 Node/Python 服务中接入，不要求公共 package 依赖任何 Agent SDK。
+### P2 — Anthropic 风格 Entity / Relation Extraction
 
-## 目录建议
+- [ ] Python 抽取模块：Pydantic `Entity`、`Relation`、`ExtractedGraph`，与 Cookbook 字段结构保持一致。
+- [ ] Claude adapter：使用 structured outputs / `messages.parse()`；抽取 prompt 采用 Cookbook 的中心实体筛选、description、predicate 和 endpoint 约束。
+- [ ] Provider-neutral adapter contract：其他模型使用兼容的 JSON Schema structured output 或 tool calling，输出同一 Schema。
+- [ ] 文档按 chunk 独立抽取，保留 raw entities / raw relations 和 source document metadata。
+- [ ] 按 Entity Type 执行 LLM cluster resolution；验证每个输入名称恰好进入一个 cluster；漏项自动保留为 singleton；失败时不丢数据。
+- [ ] 生成 alias-to-canonical 映射，将 relation endpoints 改写为 canonical entity。
+- [ ] 使用 NetworkX MultiDiGraph 构图，节点记录 type、description、source documents、mention count；边记录 predicate、source document 和 evidence span。
+- [ ] 提供相关子图序列化和 multi-hop query 示例。
+- [ ] JSON snapshot / import / export；此阶段不引入 SQLite、Neo4j 或向量数据库。
+- [ ] 增加实体消歧 over-merge / under-merge、方向颠倒、无效端点、关系 predicate 错误和证据定位错误测试。
 
-    packages/agent-fact-check/
-      src/
-        index.ts
-        audit.ts
-        evaluation.ts
-      test/
-        fact-check.test.ts
-        audit.test.ts
-        evaluation.test.ts
-      fixtures/
-        evaluation/
-          manifest.json
-          cases/*.json
-    skills/fact-check/
-      SKILL.md
-      references/
-        audit-ledger-and-completeness.md
-    docs/
-      fact-check-implementation-plan.md
+**验收：** 可用 Claude 完成 Cookbook 同等流程；至少一个非 Claude Provider 可通过 adapter 输出相同 Schema；抽取、消歧、构图、查询和评估均可独立运行；抽取失败或消歧漏项不会静默丢失实体/关系。
+
+### P3 — Fact Check 关系核查集成
+
+- [ ] 将原始 Claim 映射到 Entity / Relation / Fact assertions。
+- [ ] 对关系 assertion 保留原文 quote/span 和 source document。
+- [ ] 将 Evidence Ledger 中的 supports / contradicts / qualifies 关联到 Claim 或关系 assertion。
+- [ ] 通过 canonical graph 发现跨文档重复关系、方向冲突、时间冲突和范围冲突。
+- [ ] 对关系冲突生成待核查项，不自动覆盖旧关系或直接判真伪。
+- [ ] 增加跨文档 relation consistency Gold Set 和回归评估。
+
+### P4 — 持久化扩展（按需）
+
+- [ ] 只有在需要跨进程保存、增量更新、共享图查询或大规模图服务时才增加 Repository。
+- [ ] 优先评估 SQLite 作为单机嵌入式持久化；需要并发写入、多用户共享或服务端部署时再评估 PostgreSQL adjacency tables。
+- [ ] Neo4j / Neptune 不是默认依赖，只有多跳遍历规模和查询负载证明有必要时才采用。
+- [ ] JSON 继续作为可移植快照、Gold Set 和交换格式。
+
+## 技术边界
+
+- Python：Pydantic、Anthropic SDK adapter、NetworkX、评估脚本和复杂文档解析适配。
+- TypeScript：现有 Fact Check 领域契约、Audit Ledger Validator、确定性检查、Evaluation Runner 和宿主集成接口。
+- Provider：Claude 优先实现；其他 provider 适配同一结构化输出契约。
+- 存储：初始内存图 + JSON snapshots；持久化延后，不预先引入数据库。
+- 不引入完整本体、固定的庞大 predicate taxonomy、图数据库、独立向量数据库或强制多 Agent 编排。
 
 ## 非目标
 
-- 不把 Stipple/Loki/article-fact-check 的代码或 Prompt 直接移植进来。
-- 不在公共 package 内实现 PDF/DOCX 解析、OCR、网页搜索、爬虫、数据库或 Agent Runtime。
-- 不引入必须使用的模型、搜索 API、MCP 服务或人工审批流程。
-- 不生成“整篇报告正确率”或加权 Truth Score。
+- 不将 Cookbook 示例误称为生产级 Fact Check 系统。
+- 不将模型抽取的 Entity / Relation 直接视为真实事实。
+- 不因抽取到同一组实体就判定关系正确。
+- 不以 relation endpoint 命中率替代 predicate / direction / evidence 的准确率。
+- 不在缺少实际需求时提前引入数据库或完整知识图谱平台。
