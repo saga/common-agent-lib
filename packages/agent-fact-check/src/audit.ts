@@ -98,6 +98,12 @@ export interface RelationAssertion {
   claimIds: string[];
   sourceQuote: string;
   sourceLocation?: Record<string, string | number>;
+  polarity?: 'affirmed' | 'negated';
+  value?: number;
+  unit?: string;
+  validFrom?: string;
+  validTo?: string;
+  scope?: string;
   contentHash?: string;
   extractionRunId?: string;
   taskId?: string;
@@ -106,6 +112,24 @@ export interface RelationAssertion {
   modelVersion?: string;
   promptVersion?: string;
   graphArtifactId?: string;
+}
+export interface RelationAuditRecord {
+  relationAssertionId: string;
+  status: ResearchStatus;
+  statusReason?: string;
+}
+export interface RelationVerificationAssessment {
+  id: string;
+  relationAssertionId: string;
+  verdict: Exclude<VerificationAssessment['verdict'], 'not_a_factual_claim'>;
+  summary: string;
+  reasoning: string;
+  evidencePassageIds: string[];
+  limitations: string[];
+  checkedAt: string;
+  confidence: VerificationAssessment['confidence'];
+  actor: NonNullable<VerificationAssessment['actor']>;
+  supersedesAssessmentId?: string;
 }
 export interface RelationEvidenceLink {
   id: string;
@@ -133,6 +157,8 @@ export interface AuditLedger {
   relationAssertions?: RelationAssertion[];
   /** Evidence links that support, contradict or qualify a specific graph relation. */
   relationEvidenceLinks?: RelationEvidenceLink[];
+  relationAuditRecords?: RelationAuditRecord[];
+  relationAssessments?: RelationVerificationAssessment[];
   credibilityRatings?: CredibilityRating[];
   entityIdentityAssessments?: EntityIdentityAssessment[];
   artifacts?: AuditArtifactReference[];
@@ -163,7 +189,10 @@ export type AuditIssueCode =
   | 'relation_assertion_missing_endpoint' | 'relation_assertion_missing_claim' | 'relation_assertion_missing_provenance'
   | 'relation_assertion_unknown_claim' | 'relation_assertion_source_mismatch'
   | 'relation_assertion_quote_mismatch' | 'relation_evidence_unknown_assertion'
-  | 'relation_evidence_unknown_passage' | 'credibility_unknown_claim'
+  | 'relation_evidence_unknown_passage' | 'relation_missing_audit_record' | 'relation_missing_assessment'
+  | 'relation_assessment_unknown_assertion' | 'relation_assessment_unknown_passage'
+  | 'relation_assessment_passage_not_linked' | 'relation_assessment_missing_actor'
+  | 'credibility_unknown_claim'
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
   | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage'
@@ -220,6 +249,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.assessments, 'assessments');
   unique(ledger.relationAssertions ?? [], 'relationAssertions');
   unique(ledger.relationEvidenceLinks ?? [], 'relationEvidenceLinks');
+  unique(ledger.relationAssessments ?? [], 'relationAssessments');
   unique(ledger.credibilityRatings ?? [], 'credibilityRatings');
   unique(ledger.entityIdentityAssessments ?? [], 'entityIdentityAssessments');
 
