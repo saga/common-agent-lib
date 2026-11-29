@@ -8,7 +8,7 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 - Link evidence to claims as supporting, contradicting, qualifying or irrelevant.
 - Store assessments as versionable results with explicit historical/current checking mode.
 - Represent citation checks and deterministic numeric checks.
-- Summarize evidence coverage without inventing a document-wide truth score.
+- Validate document audit ledgers deterministically: source-to-Claim coverage, research state, citation checks, evidence locators and numeric provenance.\n- Evaluate extraction, verdicts, evidence relations and audit completeness against human-authored cases without inventing a document-wide truth score.
 - Calculate common financial/statistical values with explicit tolerances.
 - Track source dependencies so copied reports are not counted as independent evidence.
 
@@ -22,6 +22,32 @@ The reusable agent workflow is maintained at [skills/fact-check/SKILL.md](../../
 - Evidence assessment and report format
 
 The Skill defines the investigation procedure; this package supplies the stable data contracts and deterministic helpers. Neither depends on the other at runtime.
+
+## Audit ledger validation
+
+Use `validateAuditLedger` after the Agent has assembled a result and before rendering or persisting it as a completed audit. The validator checks structural traceability and workflow completeness; it does not decide whether a Claim is true.
+
+Citation resolution, identity, access, integrity, locator and Claim support are separate fields. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. High-priority Claims can require a counter-evidence search.
+
+```ts
+import { validateAuditLedger } from '@saga/agent-fact-check';
+
+const validation = validateAuditLedger(auditLedger);
+if (!validation.valid) {
+  // Keep the audit partial and expose validation.issues.
+}
+```
+
+## Evaluation dataset
+
+A small regression seed set lives in `fixtures/evaluation/cases.json`. Add cases with human-reviewed expected Claim IDs, verdicts, evidence relations and audit validity. Model outputs are supplied separately so the gold set is not overwritten by each run.
+
+```bash
+npm test --workspace=@saga/agent-fact-check
+npm run evaluate --workspace=@saga/agent-fact-check -- ./observations.json
+```
+
+The observation file shape is `{ "observations": [...] }`; each entry uses `FactCheckEvaluationObservation`. Metrics include extraction precision/recall, high-priority omission rate, verdict accuracy, evidence-relation accuracy and audit-validation accuracy. A metric with no denominator is `null`, not zero. This initial dataset is a regression seed, not a statistically representative benchmark.
 
 ## Minimal usage
 
