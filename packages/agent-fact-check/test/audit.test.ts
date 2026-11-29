@@ -223,6 +223,17 @@ test('accepts relation assertions when they retain Claim and source provenance',
     sourceQuote: 'Revenue increased by 20%.',
     sourceLocation: { page: 1, paragraph: 1 },
   }];
+  ledger.relationAuditRecords = [{ relationAssertionId: 'relation-1', status: 'completed' }];
+  ledger.relationEvidenceLinks = [{
+    id: 'relation-evidence-1', relationAssertionId: 'relation-1', evidencePassageId: 'passage-1',
+    relation: 'supports', rationale: 'The inspected filing directly supports this relation.', directness: 'direct',
+  }];
+  ledger.relationAssessments = [{
+    id: 'relation-assessment-1', relationAssertionId: 'relation-1', verdict: 'supported',
+    summary: 'Supported.', reasoning: 'A direct passage supports the relation.',
+    evidencePassageIds: ['passage-1'], limitations: [], checkedAt: '2026-11-29T12:00:00Z',
+    confidence: 'high', actor: { kind: 'agent', id: 'relation-reviewer', name: 'Relation Reviewer' },
+  }];
   const result = validateAuditLedger(ledger);
   assert.equal(result.valid, true, JSON.stringify(result.issues));
 });
@@ -280,6 +291,13 @@ test('links inspected evidence directly to a relation assertion', () => {
     relation: 'supports',
     rationale: 'The filing reports the matching revenue figures.',
     directness: 'direct',
+  }];
+  ledger.relationAuditRecords = [{ relationAssertionId: 'relation-1', status: 'completed' }];
+  ledger.relationAssessments = [{
+    id: 'relation-assessment-1', relationAssertionId: 'relation-1', verdict: 'supported',
+    summary: 'Supported.', reasoning: 'Direct passage.', evidencePassageIds: ['passage-1'],
+    limitations: [], checkedAt: '2026-11-29T12:00:00Z', confidence: 'high',
+    actor: { kind: 'agent', id: 'relation-reviewer', name: 'Relation Reviewer' },
   }];
   const result = validateAuditLedger(ledger);
   assert.equal(result.valid, true, JSON.stringify(result.issues));
