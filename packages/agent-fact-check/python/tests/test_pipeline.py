@@ -154,3 +154,29 @@ def test_source_quote_must_match_supplied_chunk():
         extract_document(
             FakeExtractor(), "doc", "actual text", source_quote="invented quote"
         )
+
+
+def test_resolver_can_choose_a_canonical_name_not_present_as_a_surface_form():
+    document = DocumentGraph(
+        document_id="d", chunk_id="0", extraction_model="fake",
+        entities=[
+            Entity(name="NASA", type="ORGANIZATION", description="US space agency"),
+            Entity(name="National Aeronautics and Space Administration", type="ORGANIZATION", description="US space agency"),
+        ],
+        relations=[],
+    )
+
+    class CanonicalResolver:
+        def resolve(self, entity_type, entities):
+            return ResolvedClusters(clusters=[
+                Cluster(
+                    canonical="United States National Aeronautics and Space Administration",
+                    aliases=[item["name"] for item in entities],
+                )
+            ])
+
+    aliases, canonical = resolve_entity_clusters([document], CanonicalResolver())
+    canonical_name = "United States National Aeronautics and Space Administration"
+    assert aliases["NASA"] == canonical_name
+    assert aliases["National Aeronautics and Space Administration"] == canonical_name
+    assert canonical[canonical_name]["type"] == "ORGANIZATION"
