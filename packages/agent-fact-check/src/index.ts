@@ -142,6 +142,19 @@ export interface CredibilityDimensions {
   temporalRelevance: CredibilityLevel;
   scopeMatch: CredibilityLevel;
 }
+export interface EntityIdentityAssessment {
+  id: string;
+  canonicalName: string;
+  entityType: string;
+  aliases: string[];
+  sourceMentionRefs: string[];
+  status: 'resolved' | 'ambiguous' | 'rejected';
+  rationale: string;
+  actor: AssessmentActor;
+  assessedAt: string;
+  evidencePassageIds: string[];
+  supersedesAssessmentId?: string;
+}
 export interface CredibilityRating {
   id: string;
   targetKind: 'claim' | 'relation_assertion' | 'entity_identity';
