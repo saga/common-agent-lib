@@ -35,11 +35,12 @@ test('rejects missing, duplicate, or hash-mismatched worker executions', () => {
     startedAt: '2026-11-29T12:00:01Z',
     completedAt: '2026-11-29T12:00:02Z',
     status: 'completed' as const,
-    inputHashes: { c1: 'wrong' },
+    inputHashes: { c1: 'wrong', 'sibling-result': 'unexpected' },
     outputRefs: [{ id: 'out-1', kind: 'evidence' as const, contentHash: 'out-hash' }],
   };
   const issues = validateWorkExecutions(plan, [execution, execution]);
   assert.ok(issues.some((x) => x.startsWith('input_hash_mismatch:')));
+  assert.ok(issues.some((x) => x.startsWith('unapproved_context_input:')));
   assert.ok(issues.some((x) => x.startsWith('duplicate_execution:')));
   assert.ok(issues.some((x) => x.startsWith('missing_execution:')));
 });
