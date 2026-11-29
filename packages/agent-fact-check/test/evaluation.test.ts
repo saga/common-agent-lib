@@ -65,3 +65,11 @@ test('reports unexpected and incorrect outputs with case identifiers', () => {
   assert.ok(report.failures.some((x) => x.check === 'evidence_relation:passage-a'));
   assert.ok(report.failures.some((x) => x.check === 'audit_validity'));
 });
+
+test('flags observations that do not belong to the evaluation dataset', () => {
+  const report = evaluateFactCheckCases([], [{
+    caseId: 'unknown-case',
+    predictedClaimIds: [],
+  }]);
+  assert.ok(report.failures.some((x) => x.check === 'unknown_observation'));
+});
