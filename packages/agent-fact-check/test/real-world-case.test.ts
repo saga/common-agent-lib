@@ -7,9 +7,10 @@ test('real-world Shanghai AI-cause claim completes with role disambiguation and 
   const { ledger } = createShanghaiAiClaimCase();
   const result = validateAuditLedger(ledger);
   assert.equal(result.valid, true, JSON.stringify(result.issues, null, 2));
-  assert.equal(ledger.assessments.find((x) => x.claimId === 'claim-mayor-role')?.verdict, 'misleading');
+  assert.equal(ledger.assessments.find((x) => x.claimId === 'claim-mayor-role')?.verdict, 'unverifiable');
   assert.equal(ledger.assessments.find((x) => x.claimId === 'claim-ai-cause')?.verdict, 'unverifiable');
   assert.equal(ledger.relationAssessments?.[0]?.verdict, 'unverifiable');
+  assert.equal(ledger.relationAssertions?.[0]?.extractionRunId, 'extract-shanghai-ai-2026-11-29');
   assert.equal(ledger.entityIdentityAssessments?.[0]?.status, 'ambiguous');
   assert.equal(ledger.credibilityRatings?.[0]?.level, 'insufficient');
 });

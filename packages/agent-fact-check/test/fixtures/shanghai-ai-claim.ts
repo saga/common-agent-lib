@@ -1,7 +1,20 @@
 import { createHash } from 'node:crypto';
-import type { AuditArtifactReference, AuditLedger } from '../../src/index.js';
+import { relationAssertionsFromGraph, type AuditArtifactReference, type AuditLedger, type SerializedFactCheckGraph } from '../../src/index.js';
 const originalText = '上海市长落马是因为人工智能。';
-const graphText = JSON.stringify({ schema_version: 1, directed: true, multigraph: true, nodes: [], edges: [] });
+const relationId = 'doc-user-claim:block-1:relation-ai-cause';
+const graphSnapshot: SerializedFactCheckGraph = {
+  schema_version: 1, directed: true, multigraph: true,
+  nodes: [{ id: '人工智能' }, { id: '上海市长落马' }],
+  edges: [{
+    source: '人工智能', target: '上海市长落马', key: 'relation-ai-cause',
+    predicate: '导致', source_document: 'doc-user-claim', chunk_id: 'block-1',
+    claim_ids: ['claim-ai-cause'], source_quote: originalText,
+    extraction_run_id: 'extract-shanghai-ai-2026-11-29',
+    task_id: 'extract-relation-claim-ai-cause', worker_id: 'relation-extractor-1',
+    extraction_model: 'GPT-6', model_version: 'GPT-6', prompt_version: 'relation-extraction-v1',
+  }],
+};
+const graphText = JSON.stringify(graphSnapshot);
 const sha256 = (value: string | Uint8Array) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 export const shanghaiAiClaimAuditId = 'case-shanghai-ai-mayor-2026-11-29';
 
@@ -13,6 +26,7 @@ export function createShanghaiAiClaimCase(input: {
   const graphBytes = new TextEncoder().encode(graphText);
   const originalHash = sha256(originalBytes);
   const graphHash = sha256(graphBytes);
+  const relationAssertions = relationAssertionsFromGraph(graphSnapshot, input.graphArtifact?.id ?? 'graph-snapshot');
   const capturedAt = '2026-11-29T06:00:00.000Z';
   const originalArtifact = input.originalArtifact ?? {
     id: 'original-document', role: 'original_document' as const,
@@ -73,7 +87,7 @@ export function createShanghaiAiClaimCase(input: {
       id: 'search-cause-independent', claimIds: ['claim-ai-cause'], query: 'Chen Jining investigation cause AI November 2026',
       surface: 'independent-news', intent: 'independent', searchedAt: capturedAt, status: 'completed',
     }, {
-      id: 'search-relation-support', claimIds: ['claim-ai-cause'], relationIds: ['relation-ai-cause'],
+      id: 'search-relation-support', claimIds: ['claim-ai-cause'], relationIds: [relationId],
       query: '人工智能导致陈吉宁接受调查 证据', surface: 'official-government-and-news',
       intent: 'support', searchedAt: capturedAt, status: 'completed',
     }, {
@@ -114,6 +128,11 @@ export function createShanghaiAiClaimCase(input: {
       text: 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.',
       location: { quote: 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.' },
       extractionMethod: 'news-article-text',
+    }, {
+      id: 'passage-chenliangyu', sourceId: 'source-spp-chenliangyu',
+      text: '支持上海市劳动和社会保障局违规贷给不法企业主和有关公司巨额社保基金',
+      location: { quote: '支持上海市劳动和社会保障局违规贷给不法企业主和有关公司巨额社保基金' },
+      extractionMethod: 'official-page-text',
     }],
     evidenceLinks: [{
       claimId: 'claim-mayor-role', evidencePassageId: 'passage-ccdi', relation: 'qualifies',
@@ -123,19 +142,19 @@ export function createShanghaiAiClaimCase(input: {
       rationale: 'The Shanghai government identifies Zhu Zhongming as the city mayor.', directness: 'direct',
     }, {
       claimId: 'claim-mayor-role', evidencePassageId: 'passage-reuters', relation: 'qualifies',
-      rationale: 'Independent reporting also identifies Zhu Zhongming as mayor.', directness: 'direct',
+      rationale: 'Reuters also identifies Zhu Zhongming as mayor in its coverage.', directness: 'direct',
+    }, {
+      claimId: 'claim-mayor-role', evidencePassageId: 'passage-chenliangyu', relation: 'qualifies',
+      rationale: 'If the statement refers to former Shanghai mayor Chen Liangyu, the 2007 official case summary describes the social-security-fund scandal and related corruption allegations.',
+      directness: 'direct',
     }, {
       claimId: 'claim-ai-cause', evidencePassageId: 'passage-ccdi', relation: 'qualifies',
       rationale: 'The official notice confirms an investigation but does not state that AI caused it or provide a specific cause.', directness: 'indirect',
     }],
     citations: [], numericChecks: [],
-    relationAssertions: [{
-      id: 'relation-ai-cause', subject: '人工智能', predicate: '导致', object: '上海市长落马',
-      sourceDocumentId: 'doc-user-claim', chunkId: 'block-1', claimIds: ['claim-ai-cause'],
-      sourceQuote: originalText, graphArtifactId: graphArtifact.id,
-    }],
+    relationAssertions,
     relationAuditRecords: [{
-      relationAssertionId: 'relation-ai-cause', status: 'no_relevant_evidence',
+      relationAssertionId: relationId, status: 'no_relevant_evidence',
       statusReason: 'Searches found no reliable evidence connecting AI to the investigation.',
       independentSearchRequired: true, counterSearchRequired: true,
     }],
@@ -150,11 +169,11 @@ export function createShanghaiAiClaimCase(input: {
       id: 'entity-assessment-shanghai-mayor', canonicalName: '上海市长（指代未解析）',
       entityType: 'public_office_role', aliases: ['上海市长'],
       sourceMentionRefs: ['mention:上海市长:1'], graphArtifactId: graphArtifact.id, status: 'ambiguous',
-      rationale: 'The claim gives no name or date. The current mayor is Zhu Zhongming, while the official investigation notice names Shanghai Party Secretary Chen Jining. The role and person must not be conflated.',
+      rationale: 'The claim gives no name or date. For the current 2026 event, the investigation notice names Shanghai Party Secretary Chen Jining while the mayor is Zhu Zhongming. A historical reading could instead refer to former mayor Chen Liangyu, whose 2006 case concerned misuse of social-security funds and corruption. These people and events cannot be merged.',
       actor, assessedAt: capturedAt, evidencePassageIds: ['passage-ccdi', 'passage-mayor'],
     }],
     credibilityRatings: [{
-      id: 'credibility-ai-cause', targetKind: 'relation_assertion', targetId: 'relation-ai-cause', level: 'insufficient',
+      id: 'credibility-ai-cause', targetKind: 'relation_assertion', targetId: relationId, level: 'insufficient',
       dimensions: {
         sourceQuality: 'very_high', evidenceDirectness: 'insufficient', independence: 'insufficient',
         consistency: 'insufficient', temporalRelevance: 'very_high', scopeMatch: 'insufficient',
@@ -166,11 +185,11 @@ export function createShanghaiAiClaimCase(input: {
       interpretation: 'evidence_strength_not_truth_probability',
     }],
     assessments: [{
-      id: 'assessment-mayor-role', claimId: 'claim-mayor-role', verdict: 'misleading',
-      summary: 'The statement misidentifies the official under investigation as the Shanghai mayor.',
-      reasoning: 'The 24 November official notice names Chen Jining as Shanghai Party Secretary. The Shanghai government identifies Zhu Zhongming as mayor, and Reuters likewise identifies Zhu as mayor. The statement conflates two different offices.',
-      evidencePassageIds: ['passage-ccdi', 'passage-mayor', 'passage-reuters'],
-      limitations: ['The input provides no date or person name; this assessment addresses the apparent current-event interpretation.'],
+      id: 'assessment-mayor-role', claimId: 'claim-mayor-role', verdict: 'unverifiable',
+      summary: 'The statement is underspecified: it gives neither a person nor a date, and can refer to different Shanghai officials and events.',
+      reasoning: 'For the current 2026 event, the 24 November official notice names Chen Jining as Shanghai Party Secretary, while the Shanghai government identifies Zhu Zhongming as mayor. If the statement instead refers to former mayor Chen Liangyu, the official 2007 case summary describes a social-security-fund scandal and related corruption allegations. Without a date or name, the phrase cannot be resolved to one event.',
+      evidencePassageIds: ['passage-ccdi', 'passage-mayor', 'passage-reuters', 'passage-chenliangyu'],
+      limitations: ['This Claim is ambiguous without a named person or time period. The current-event interpretation misidentifies the office; the historical interpretation is a different case.'],
       checkedAt: capturedAt, mode: 'current', confidence: 'high', actor,
     }, {
       id: 'assessment-ai-cause', claimId: 'claim-ai-cause', verdict: 'unverifiable',
