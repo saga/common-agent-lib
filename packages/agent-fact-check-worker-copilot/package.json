@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@saga/agent-fact-check": "0.1.0",
-    "@saga/copilot-agent-runtime": "0.1.0"
+    "@github/copilot-sdk": "^1.0.34"
   },
   "engines": { "node": ">=22.13" }
 }
