@@ -12,7 +12,13 @@
       "goldVerdicts": {
         "claim-citation-1": "unverifiable"
       },
-      "expectedAuditValid": false
+      "expectedAuditValid": false,
+      "goldCitationStates": {
+        "ref-1.resolution": "resolved",
+        "ref-1.identity": "metadata_mismatch",
+        "ref-1.access": "official_record",
+        "ref-1.support": "unresolved"
+      }
     },
     {
       "id": "citation-blocked-access",
@@ -24,7 +30,13 @@
       "goldVerdicts": {
         "claim-citation-2": "unverifiable"
       },
-      "expectedAuditValid": true
+      "expectedAuditValid": true,
+      "goldCitationStates": {
+        "ref-2.resolution": "resolved",
+        "ref-2.identity": "exact_match",
+        "ref-2.access": "blocked",
+        "ref-2.support": "unresolved"
+      }
     },
     {
       "id": "claim-source-does-not-support",
@@ -109,6 +121,24 @@
         "claim-open"
       ],
       "expectedAuditValid": true
+    },
+    {
+      "id": "counter-search-confirmation-bias",
+      "category": "counter_evidence",
+      "description": "A positive-only search is incomplete for a critical causal claim; a separate counter-evidence query is required.",
+      "goldClaimIds": [
+        "claim-causal-critical"
+      ],
+      "highPriorityClaimIds": [
+        "claim-causal-critical"
+      ],
+      "goldVerdicts": {
+        "claim-causal-critical": "partially_supported"
+      },
+      "goldEvidenceRelations": {
+        "passage-counter-1": "contradicts"
+      },
+      "expectedAuditValid": false
     }
   ]
 }
