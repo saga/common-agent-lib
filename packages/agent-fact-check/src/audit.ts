@@ -1,6 +1,6 @@
 import type {
   Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource, EvidenceRelation,
-  NumericCheck, VerificationAssessment, ClaimCredibilityRating,
+  NumericCheck, VerificationAssessment, CredibilityRating, EntityIdentityAssessment,
 } from './index.js';
 
 export type AuditBlockKind = 'paragraph' | 'table' | 'figure' | 'footnote' | 'heading' | 'reference' | 'other';
@@ -110,7 +110,8 @@ export interface AuditLedger {
   relationAssertions?: RelationAssertion[];
   /** Evidence links that support, contradict or qualify a specific graph relation. */
   relationEvidenceLinks?: RelationEvidenceLink[];
-  credibilityRatings?: ClaimCredibilityRating[];
+  credibilityRatings?: CredibilityRating[];
+  entityIdentityAssessments?: EntityIdentityAssessment[];
   assessments: VerificationAssessment[];
   status: 'partial' | 'completed';
   createdAt: string;
@@ -138,7 +139,8 @@ export type AuditIssueCode =
   | 'relation_assertion_quote_mismatch' | 'relation_evidence_unknown_assertion'
   | 'relation_evidence_unknown_passage' | 'credibility_unknown_claim'
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
-  | 'credibility_invalid_dimensions' | 'credibility_missing_evidence';
+  | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
+  | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -190,6 +192,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.relationAssertions ?? [], 'relationAssertions');
   unique(ledger.relationEvidenceLinks ?? [], 'relationEvidenceLinks');
   unique(ledger.credibilityRatings ?? [], 'credibilityRatings');
+  unique(ledger.entityIdentityAssessments ?? [], 'entityIdentityAssessments');
 
   const claimIds = new Set(ledger.claims.map((x) => x.id));
   const blockIds = new Set(ledger.blocks.map((x) => x.id));
@@ -290,8 +293,23 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     }
   }
 
+  for (const entity of ledger.entityIdentityAssessments ?? []) {
+    if (!entity.actor.id.trim() || !entity.actor.name.trim()
+      || (entity.actor.kind === 'model' && (!entity.actor.provider || !entity.actor.model))) {
+      issue('entity_identity_missing_actor', 'Entity resolution must identify its human, agent, model or rule.', entity.id, 'entityIdentityAssessments.actor');
+    }
+    if (!entity.rationale.trim() || entity.sourceMentionRefs.length === 0) {
+      issue('entity_identity_missing_source', 'Entity resolution requires a rationale and source mention references.', entity.id, 'entityIdentityAssessments');
+    }
+    for (const passageId of entity.evidencePassageIds) {
+      if (!passageById.has(passageId)) issue('entity_identity_unknown_passage', 'Entity identity assessment refers to an unknown evidence passage.', entity.id, 'entityIdentityAssessments.evidencePassageIds');
+    }
+  }
+
   for (const rating of ledger.credibilityRatings ?? []) {
-    if (!claimIds.has(rating.claimId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown Claim.', rating.id, 'credibilityRatings.claimId');
+    if (rating.targetKind === 'claim' && !claimIds.has(rating.targetId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown Claim.', rating.id, 'credibilityRatings.targetId');
+    if (rating.targetKind === 'relation_assertion' && !(ledger.relationAssertions ?? []).some((x) => x.id === rating.targetId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown relation assertion.', rating.id, 'credibilityRatings.targetId');
+    if (rating.targetKind === 'entity_identity' && !(ledger.entityIdentityAssessments ?? []).some((x) => x.id === rating.targetId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown entity identity assessment.', rating.id, 'credibilityRatings.targetId');
     if (!rating.actor.id.trim() || !rating.actor.name.trim()
       || (rating.actor.kind === 'model' && (!rating.actor.provider || !rating.actor.model))) {
       issue('credibility_missing_actor', 'Credibility rating must identify the human, agent, model or rule that produced it.', rating.id, 'credibilityRatings.actor');
