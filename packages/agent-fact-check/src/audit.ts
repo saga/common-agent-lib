@@ -162,7 +162,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   const sourceById = new Map(ledger.sources.map((x) => [x.id, x]));
   const passageById = new Map(ledger.passages.map((x) => [x.id, x]));
   const recordByClaim = new Map<string, ClaimAuditRecord>();
-  const assessmentByClaim = new Map(ledger.assessments.map((x) => [x.claimId, x]));
+  const assessmentByClaim = new Map<string, VerificationAssessment>();\n  for (const assessment of ledger.assessments) {\n    const current = assessmentByClaim.get(assessment.claimId);\n    if (!current || Date.parse(assessment.checkedAt) >= Date.parse(current.checkedAt)) assessmentByClaim.set(assessment.claimId, assessment);\n  }
 
   for (const block of ledger.blocks) {
     if (block.disposition === 'excluded' && !block.exclusionReason?.trim()) {
@@ -328,7 +328,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     issue('completed_audit_missing_timestamp', 'Completed audit requires completedAt.', ledger.auditId, 'completedAt');
   }
 
-  const completedClaims = ledger.claimRecords.filter((x) => ['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(x.status)).length;
+  const completedClaims = [...recordByClaim.values()].filter((x) => ['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(x.status)).length;
   return {
     valid: issues.length === 0,
     issues,
@@ -336,7 +336,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       blocks: ledger.blocks.length,
       claims: ledger.claims.length,
       completedClaims,
-      openClaims: ledger.claims.length - completedClaims,
+      openClaims: Math.max(0, ledger.claims.length - completedClaims),
       sources: ledger.sources.length,
       inspectedPassages: ledger.passages.length,
       evidenceLinks: ledger.evidenceLinks.length,
