@@ -78,6 +78,10 @@ export interface EvidenceSource {
   isPrimarySource: boolean;
   /** Known parent/source IDs, to detect copied or dependent evidence. */
   derivedFrom: string[];
+  /** Missing status means unknown; an empty derivedFrom list alone never proves independence. */
+  lineageStatus?: 'verified_independent' | 'known_dependent' | 'unknown';
+  /** Searches that discovered this source; inspected passages still link through sourceId. */
+  discoveredBySearchIds?: string[];
   correctionOrRetractionStatus?: 'none_known' | 'corrected' | 'retracted' | 'unknown';
   /** Human-reviewed local source reference; it never bypasses passage-level support checks. */
   trustSourceRef?: TrustedSourceReference;
@@ -110,6 +114,12 @@ export interface VerificationAssessment {
   reasoning: string;
   evidencePassageIds: string[];
   limitations: string[];
+  /** Why evidence pointing in the opposite direction does not overturn this verdict. */
+  evidenceReconciliation?: {
+    rationale: string;
+    decisiveFactors: string[];
+    opposingPassageIds: string[];
+  };
   checkedAt: string;
   mode: VerificationMode;
   /** Confidence in the assessment process, not the probability the claim is true. */
@@ -336,6 +346,27 @@ export function findSharedEvidenceAncestors(sources: EvidenceSource[]): Map<stri
   };
   for (const source of sources) visit(source.id, new Set());
   return new Map(sources.map((source) => [source.id, [...(ancestors.get(source.id) ?? [])]]));
+}
+
+export interface EvidenceSourceLineage {
+  sourceId: string;
+  status: 'verified_independent' | 'known_dependent' | 'unknown';
+  /** Includes the source itself and all known upstream ancestors. */
+  sourceLineageIds: string[];
+}
+
+/** Build an explicit lineage view. Absence of a known parent is not proof of independence. */
+export function buildEvidenceSourceLineage(sources: EvidenceSource[]): Map<string, EvidenceSourceLineage> {
+  const ancestors = findSharedEvidenceAncestors(sources);
+  return new Map(sources.map((source) => {
+    const status = source.lineageStatus
+      ?? (source.derivedFrom.length > 0 ? 'known_dependent' : 'unknown');
+    return [source.id, {
+      sourceId: source.id,
+      status,
+      sourceLineageIds: [...new Set([source.id, ...(ancestors.get(source.id) ?? [])])].sort(),
+    }] as const;
+  }));
 }
 function assertFinite(value: number, name: string): void {
   if (!Number.isFinite(value)) throw new TypeError(name + ' must be finite.');
