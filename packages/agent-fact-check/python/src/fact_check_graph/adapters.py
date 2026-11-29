@@ -15,7 +15,13 @@ class EntityResolver(Protocol):
     def resolve(self, entity_type: str, entities: list[dict[str, str]]) -> ResolvedClusters: ...
 
 
-class EntitySummarizer(Protocol):\n    def summarize(\n        self, name: str, entity_type: str, excerpts: str, relations: str\n    ) -> EntityProfile: ...\n\n\nclass ClaudeGraphAdapter:
+class EntitySummarizer(Protocol):
+    def summarize(
+        self, name: str, entity_type: str, excerpts: str, relations: str
+    ) -> EntityProfile: ...
+
+
+class ClaudeGraphAdapter:
     """Anthropic Cookbook's messages.parse() integration.
 
     Install the optional dependency with: pip install '.[claude]'.
@@ -67,13 +73,30 @@ class EntitySummarizer(Protocol):\n    def summarize(\n        self, name: str, 
             raise ValueError("Claude returned no parsed ResolvedClusters.")
         return response.parsed_output
 
+    def summarize(
+        self, name: str, entity_type: str, excerpts: str, relations: str
+    ) -> EntityProfile:
+        response = self.client.messages.parse(
+            model=self.resolution_model,
+            max_tokens=self.max_tokens,
+            messages=[{
+                "role": "user",
+                "content": SUMMARIZE_PROMPT.format(
+                    name=name,
+                    entity_type=entity_type,
+                    excerpts=excerpts,
+                    relations=relations,
+                ),
+            }],
+            output_format=EntityProfile,
+        )
+        if response.parsed_output is None:
+            raise ValueError("Claude returned no parsed EntityProfile.")
+        return response.parsed_output
+
 
 class CallableGraphAdapter:
-    """Adapter for non-Claude providers that can return schema-conforming JSON.
-
-    The callable receives the prompt and the Pydantic output model. It must return
-    an instance of that model or a dict accepted by model_validate().
-    """
+    """Adapter for non-Claude providers that return the requested Pydantic schema."""
 
     def __init__(self, generate: Callable[[str, type], object]) -> None:
         self.generate = generate
@@ -94,3 +117,17 @@ class CallableGraphAdapter:
             ResolvedClusters,
         )
         return ResolvedClusters.model_validate(raw)
+
+    def summarize(
+        self, name: str, entity_type: str, excerpts: str, relations: str
+    ) -> EntityProfile:
+        raw = self.generate(
+            SUMMARIZE_PROMPT.format(
+                name=name,
+                entity_type=entity_type,
+                excerpts=excerpts,
+                relations=relations,
+            ),
+            EntityProfile,
+        )
+        return EntityProfile.model_validate(raw)
