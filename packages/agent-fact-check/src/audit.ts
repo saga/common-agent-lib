@@ -1,5 +1,5 @@
 import type {
-  Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource,
+  Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource, EvidenceRelation,
   NumericCheck, VerificationAssessment,
 } from './index.js';
 
