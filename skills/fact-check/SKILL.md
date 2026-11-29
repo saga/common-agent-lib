@@ -52,7 +52,7 @@ For every claim preserve:
 
 Do not strengthen a qualified statement during normalization. Retain low-checkability claims with an explanation instead of silently dropping them.
 
-### 3. Build a verification plan
+### 3. Extract entities and relationships when the claim set requires it\n\nFor documents with ownership, acquisition, organizational, product-capability, dependency, geographic, temporal, causal or other cross-entity claims, use the Python graph extractor in `packages/agent-fact-check/python/`. Follow [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md) and the Anthropic Knowledge Graph Cookbook rather than inventing a second extraction workflow.\n\n- Extract entities and subject-predicate-object relations together with Pydantic structured output, one supplied document chunk per call.\n- Keep entity `name`, `type` and source-grounded `description`; keep relation `source`, short verb-phrase `predicate` and `target`.\n- Resolve names after extraction, grouped by entity type, using descriptions as context. Every input name must appear exactly once; preserve omitted names as singleton clusters and fall back to singleton clusters if resolution fails.\n- Build a NetworkX `MultiDiGraph`; preserve edge direction, predicate and source-document/chunk provenance. Do not collapse parallel or conflicting assertions.\n- Serialize only relevant subgraphs for multi-hop reasoning.\n- Treat every extracted edge as a candidate assertion, not a verified fact. Link it to the original Claim and inspected Evidence before using it in a verdict.\n- Do not infer exact source offsets or quotations from a graph edge. Use the host parser's source map and verify any quote/span against the original text.\n- Keep gold data human-authored; evaluate entity and full relation triples separately, including predicate and direction.\n\nDo not run graph extraction for every incidental entity in every document. Use it where entity identity or relationships materially affect claim interpretation or cross-document consistency.\n\n### 4. Build a verification plan
 
 Group related claims to reuse source retrieval, but assess each claim independently. For each claim define:
 - what observation would support it;
@@ -65,7 +65,7 @@ Group related claims to reuse source retrieval, but assess each claim independen
 
 For high-impact claims, plan at least one explicit counter-evidence search. Do not stop when the first supporting result appears.
 
-### 4. Resolve citations
+### 5. Resolve citations
 
 For each citation marker, check separately:
 1. Does the cited work or source exist?
@@ -77,7 +77,7 @@ For each citation marker, check separately:
 
 Record the result and the exact supporting location. A working link alone is not a successful citation check.
 
-### 5. Find evidence when citations are absent or weak
+### 6. Find evidence when citations are absent or weak
 
 Search from the claim's entities, metric definition, period, geography and qualifiers. Search in distinct directions:
 - primary evidence: filings, regulator publications, official statistics, original papers, datasets, standards, source code or product documentation;
@@ -87,7 +87,7 @@ Search from the claim's entities, metric definition, period, geography and quali
 
 Search results are leads, not evidence. Open the source, inspect the relevant passage or data, and capture a traceable excerpt with URL, publisher, date and location. If the original source is inaccessible, state that and do not pretend a search snippet is equivalent.
 
-### 6. Assess source quality and independence
+### 7. Assess source quality and independence
 
 Evaluate sources against the specific claim rather than applying a universal ranking. Consider:
 - primary versus secondary status and proximity to the underlying observation;
@@ -100,7 +100,7 @@ Evaluate sources against the specific claim rather than applying a universal ran
 
 Record known derivation relationships. Several reports repeating the same analyst estimate are one evidence lineage, not independent confirmation. Do not infer independence merely because URLs or publisher names differ.
 
-### 7. Match evidence to each claim
+### 8. Match evidence to each claim
 
 Create explicit claim-to-passage links with one relation:
 - `supports`: the passage directly or indirectly supports the statement;
@@ -110,7 +110,7 @@ Create explicit claim-to-passage links with one relation:
 
 Record directness, exact excerpt, source location and a short rationale. Distinguish what the source explicitly states from what the agent infers. Do not let semantic similarity substitute for entailment.
 
-### 8. Recalculate numbers and inspect methods
+### 9. Recalculate numbers and inspect methods
 
 Normalize definitions before calculating. Confirm units, currency, period boundaries, denominator, population, accounting basis and whether values are nominal or inflation-adjusted.
 
@@ -118,7 +118,7 @@ Use deterministic code for CAGR, growth rates, percentage versus percentage-poin
 
 For empirical research, inspect study design, sample selection, measurement, statistical method, confounders, uncertainty intervals, missing data, external validity and replication. Flag correlation presented as causation, small or selected samples generalized to a population, and conclusions broader than the design supports.
 
-### 9. Assign a verdict
+### 10. Assign a verdict
 
 Use the domain contract from `@saga/agent-fact-check`:
 - `supported`: relevant evidence sufficiently supports the claim as written;
@@ -133,7 +133,7 @@ For forecasts and opinions, assess assumptions, evidence base, uncertainty and s
 
 A verdict must cite the evidence passages that justify it and list limitations. If supporting and contradicting evidence conflict, explain the conflict and avoid a false sense of certainty.
 
-### 10. Review and report
+### 11. Review and report
 
 Before finalizing, check that:
 - every high-priority claim has a verdict or an explicit reason it could not be assessed;
