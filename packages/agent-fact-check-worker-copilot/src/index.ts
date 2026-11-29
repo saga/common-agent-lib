@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { CopilotAgentRuntime, CopilotCreateSessionConfig } from '@saga/copilot-agent-runtime';
+import type { CopilotClient, CopilotSession } from '@github/copilot-sdk';
+
+type CopilotCreateSessionConfig = Parameters<CopilotClient['createSession']>[0];
+export interface CopilotFactCheckRuntimePort {
+  createSession(config: CopilotCreateSessionConfig): Promise<CopilotSession>;
+  runTurn(input: { turnId: string; lockKey: string; session: CopilotSession; prompt: string; timeoutMs?: number }): Promise<{ content: string }>;
+  deleteSession(sessionId: string): Promise<void>;
+}
 import type {
   FactCheckWorkExecution, FactCheckWorkItem, FactCheckWorkerIdentity, ImmutableInputRef,
 } from '@saga/agent-fact-check';
@@ -9,7 +16,7 @@ export interface ResolvedWorkerInput {
   content: string | Uint8Array;
 }
 export interface CopilotFactCheckWorkerOptions {
-  runtime: CopilotAgentRuntime;
+  runtime: CopilotFactCheckRuntimePort;
   loadInput(ref: ImmutableInputRef): Promise<string | Uint8Array>;
   buildPrompt(item: FactCheckWorkItem, inputs: readonly ResolvedWorkerInput[]): Promise<string> | string;
   createSessionConfig(item: FactCheckWorkItem): Promise<CopilotCreateSessionConfig> | CopilotCreateSessionConfig;
