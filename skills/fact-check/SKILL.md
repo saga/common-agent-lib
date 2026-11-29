@@ -52,7 +52,22 @@ For every claim preserve:
 
 Do not strengthen a qualified statement during normalization. Retain low-checkability claims with an explanation instead of silently dropping them.
 
-### 3. Extract entities and relationships when the claim set requires it\n\nFor documents with ownership, acquisition, organizational, product-capability, dependency, geographic, temporal, causal or other cross-entity claims, use the Python graph extractor in `packages/agent-fact-check/python/`. Follow [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md) and the Anthropic Knowledge Graph Cookbook rather than inventing a second extraction workflow.\n\n- Extract entities and subject-predicate-object relations together with Pydantic structured output, one supplied document chunk per call.\n- Keep entity `name`, `type` and source-grounded `description`; keep relation `source`, short verb-phrase `predicate` and `target`.\n- Resolve names after extraction, grouped by entity type, using descriptions as context. Every input name must appear exactly once; preserve omitted names as singleton clusters and fall back to singleton clusters if resolution fails.\n- Build a NetworkX `MultiDiGraph`; preserve edge direction, predicate and source-document/chunk provenance. Do not collapse parallel or conflicting assertions.\n- Serialize only relevant subgraphs for multi-hop reasoning.\n- Treat every extracted edge as a candidate assertion, not a verified fact. Link it to the original Claim and inspected Evidence before using it in a verdict.\n- Do not infer exact source offsets or quotations from a graph edge. Use the host parser's source map and verify any quote/span against the original text.\n- Keep gold data human-authored; evaluate entity and full relation triples separately, including predicate and direction.\n\nDo not run graph extraction for every incidental entity in every document. Use it where entity identity or relationships materially affect claim interpretation or cross-document consistency.\n\n### 4. Build a verification plan
+### 3. Extract entities and relationships when the claim set requires it
+
+For documents with ownership, acquisition, organizational, product-capability, dependency, geographic, temporal, causal or other cross-entity claims, use the Python graph extractor in `packages/agent-fact-check/python/`. Follow [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md) and the Anthropic Knowledge Graph Cookbook rather than inventing a second extraction workflow.
+
+- Extract entities and subject-predicate-object relations together with Pydantic structured output, one supplied document chunk per call.
+- Keep entity `name`, `type` and source-grounded `description`; keep relation `source`, short verb-phrase `predicate` and `target`.
+- Resolve names after extraction, grouped by entity type, using descriptions as context. Every input name must appear exactly once; preserve omitted names as singleton clusters and fall back to singleton clusters if resolution fails.
+- Build a NetworkX `MultiDiGraph`; preserve edge direction, predicate and source-document/chunk provenance. Do not collapse parallel or conflicting assertions.
+- Serialize only relevant subgraphs for multi-hop reasoning.
+- Treat every extracted edge as a candidate assertion, not a verified fact. Link it to the original Claim and inspected Evidence before using it in a verdict.
+- Do not infer exact source offsets or quotations from a graph edge. Use the host parser's source map and verify any quote/span against the original text.
+- Keep gold data human-authored; evaluate entity and full relation triples separately, including predicate and direction.
+
+Do not run graph extraction for every incidental entity in every document. Use it where entity identity or relationships materially affect claim interpretation or cross-document consistency.
+
+### 4. Build a verification plan
 
 Group related claims to reuse source retrieval, but assess each claim independently. For each claim define:
 - what observation would support it;
