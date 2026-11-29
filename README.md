@@ -11,7 +11,7 @@
 | `@saga/agent-tracing` | Agent 轨迹记录、trace/span 关联、Token Usage 聚合、Artifact Reference、敏感信息脱敏、事件载荷限制、SQLite 持久化与查询 | `@saga/agent-contracts` + `node:sqlite` |
 | `@saga/agent-stage-cache` | 阶段级输入指纹、输出完整性、语义校验、原子写入、并发去重与 Manifest 更新 | 无 |
 | **@saga/document-core** | 文档统一契约、预算分批、逻辑分页、翻译结果校验 | 无 |
-| `@saga/agent-fact-check` | Claim、Evidence、引用核查、事实判断、证据覆盖和确定性数字验证 | 无 |
+| `@saga/agent-fact-check` | Claim、Evidence、引用核查、Audit Ledger Validator、离线 Evaluation 和确定性数字验证 | 无 |
 | `@saga/agent-context` | 确定性 Context 组装、预算控制、来源保留、重复项和省略原因 | 无 |
 | `@saga/agent-context-explorer` | LLM 请求/响应检查、saga AgentEvent / Trajectory 适配、Session 时间轴、Tool 生命周期、Usage / Context Usage、Provenance、Compaction 分析、Ant Design + Ant Design X Debugger | React, antd, @ant-design/x (peer) |
 | `@saga/agent-knowledge` | Knowledge schema、provenance、抽取契约、catalog、deterministic retrieval、safe rendering | `zod` |
