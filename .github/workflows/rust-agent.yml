@@ -11,7 +11,7 @@ on:
       - 'whole/rust-agent/**'
       - '.github/workflows/rust-agent.yml'
 concurrency:
-  group: rust-agent-\${{ github.event.pull_request.number || github.ref }}
+  group: rust-agent-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   rust-agent:

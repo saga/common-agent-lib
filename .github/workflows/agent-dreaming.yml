@@ -11,7 +11,7 @@ on:
       - 'whole/agent-dreaming/**'
       - '.github/workflows/agent-dreaming.yml'
 concurrency:
-  group: agent-dreaming-\${{ github.event.pull_request.number || github.ref }}
+  group: agent-dreaming-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   agent-dreaming:

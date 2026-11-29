@@ -11,7 +11,7 @@ on:
       - 'packages/agent-fact-check/python/**'
       - '.github/workflows/fact-check-graph.yml'
 concurrency:
-  group: fact-check-graph-\${{ github.event.pull_request.number || github.ref }}
+  group: fact-check-graph-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   fact-check-graph:
