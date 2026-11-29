@@ -1,11 +1,11 @@
-import type { AssessmentActor } from './index.js';
+import type { AssessmentActor, Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource, VerificationAssessment } from './index.js';
 import type {
-  Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource,
-} from './index.js';
-import type { AuditAssumption, RelationAssertion, RelationEvidenceLink, ReasoningIssue } from './audit.js';
+  AuditAssumption, ClaimAuditRecord, RelationAssertion, RelationAuditRecord,
+  RelationEvidenceLink, RelationVerificationAssessment, ReasoningIssue,
+} from './audit.js';
 import type { TrustSourceSnapshot } from './trust-sources.js';
 
-export type ChallengeTrigger = 'user_requested' | 'random_sample' | 'not_selected' | 'disabled_by_user';
+export type ChallengeTrigger = 'user_requested' | 'material_risk' | 'random_sample' | 'not_selected' | 'disabled_by_user';
 export type ChallengeTargetKind = 'claim' | 'relation_assertion' | 'trust_source' | 'assumption' | 'reasoning_issue';
 export type ChallengeOutcome = 'withstood' | 'weakened' | 'refuted' | 'unresolved';
 export type ChallengeQuestionKind = 'fact' | 'assumption' | 'decision';
@@ -21,12 +21,16 @@ export interface ChallengeTargetDecision {
   target: ChallengeTargetRef;
   selected: boolean;
   sampleValue: number;
+  /** Why a target qualified for automatic high-impact selection, when applicable. */
+  riskReason?: string;
 }
 
 export interface ChallengerSelection {
   trigger: ChallengeTrigger;
   sampleRate: number;
   maxRandomTargets: number;
+  /** Cap for deterministic material-risk selection; separate from random sampling. */
+  maxMaterialRiskTargets?: number;
   samplingKey: string;
   policyVersion: 'challenger-sampling-v1';
   decidedAt: string;
@@ -76,6 +80,16 @@ export interface ChallengeCandidateInput {
   evidenceLinks: ClaimEvidenceLink[];
   relationEvidenceLinks?: RelationEvidenceLink[];
   reasoningIssues?: ReasoningIssue[];
+  claimRecords?: ClaimAuditRecord[];
+  assessments?: VerificationAssessment[];
+  relationAuditRecords?: RelationAuditRecord[];
+  relationAssessments?: RelationVerificationAssessment[];
+}
+
+export interface MaterialChallengeRisk {
+  target: ChallengeTargetRef;
+  severity: 'high' | 'critical';
+  reason: string;
 }
 
 /**
@@ -145,6 +159,88 @@ export function collectChallengeCandidates(input: ChallengeCandidateInput): Chal
   return [...candidates.values()];
 }
 
+/**
+ * Identify only material unresolved risks. Ordinary causal Claims with a clear,
+ * well-supported assessment do not trigger extra work.
+ */
+export function collectMaterialChallengeRisks(input: ChallengeCandidateInput): MaterialChallengeRisk[] {
+  const candidates = new Map(collectChallengeCandidates(input)
+    .map((target) => [target.kind + ':' + target.id, target]));
+  const risks = new Map<string, MaterialChallengeRisk>();
+  const add = (target: ChallengeTargetRef, reason: string, severity: 'high' | 'critical' = 'high') => {
+    const key = target.kind + ':' + target.id;
+    if (!candidates.has(key)) return;
+    const prior = risks.get(key);
+    if (!prior || (severity === 'critical' && prior.severity !== 'critical')) {
+      risks.set(key, { target, severity, reason });
+    }
+  };
+  const latestByClaim = new Map<string, VerificationAssessment>();
+  for (const assessment of input.assessments ?? []) {
+    const prior = latestByClaim.get(assessment.claimId);
+    if (!prior || Date.parse(assessment.checkedAt) >= Date.parse(prior.checkedAt)) latestByClaim.set(assessment.claimId, assessment);
+  }
+  const recordByClaim = new Map((input.claimRecords ?? []).map((record) => [record.claimId, record]));
+  const materialClaimIds = new Set(input.claims
+    .filter((claim) => claim.priority === 'critical' || claim.priority === 'high')
+    .map((claim) => claim.id));
+  for (const claim of input.claims) {
+    if (!materialClaimIds.has(claim.id)) continue;
+    const assessment = latestByClaim.get(claim.id);
+    const record = recordByClaim.get(claim.id);
+    const links = input.evidenceLinks.filter((link) => link.claimId === claim.id);
+    const hasBothSides = links.some((link) => link.relation === 'supports')
+      && links.some((link) => link.relation === 'contradicts');
+    if (record?.status === 'conflicting_evidence' || hasBothSides) {
+      add({ kind: 'claim', id: claim.id, label: claim.text },
+        'Material Claim has evidence on both sides; its resolution needs an independent countercase.',
+        claim.priority === 'critical' ? 'critical' : 'high');
+    } else if (claim.kind === 'causal' && assessment
+      && ['partially_supported', 'unverifiable', 'misleading'].includes(assessment.verdict)) {
+      add({ kind: 'claim', id: claim.id, label: claim.text },
+        'Material causal Claim remains ' + assessment.verdict + '; test alternative explanations and the causal mechanism.',
+        claim.priority === 'critical' ? 'critical' : 'high');
+    } else if (claim.priority === 'critical' && assessment?.confidence === 'low') {
+      add({ kind: 'claim', id: claim.id, label: claim.text },
+        'Critical Claim has low assessment confidence and requires an independent challenge.', 'critical');
+    }
+  }
+  const materialRelationIds = new Set((input.relationAssertions ?? [])
+    .filter((relation) => relation.claimIds.some((id) => materialClaimIds.has(id)))
+    .map((relation) => relation.id));
+  const relationRecordById = new Map((input.relationAuditRecords ?? [])
+    .map((record) => [record.relationAssertionId, record]));
+  const latestRelationAssessment = new Map<string, RelationVerificationAssessment>();
+  for (const assessment of input.relationAssessments ?? []) {
+    const prior = latestRelationAssessment.get(assessment.relationAssertionId);
+    if (!prior || Date.parse(assessment.checkedAt) >= Date.parse(prior.checkedAt)) latestRelationAssessment.set(assessment.relationAssertionId, assessment);
+  }
+  for (const relation of input.relationAssertions ?? []) {
+    if (!materialRelationIds.has(relation.id)) continue;
+    const record = relationRecordById.get(relation.id);
+    const assessment = latestRelationAssessment.get(relation.id);
+    const links = (input.relationEvidenceLinks ?? []).filter((link) => link.relationAssertionId === relation.id);
+    const hasBothSides = links.some((link) => link.relation === 'supports')
+      && links.some((link) => link.relation === 'contradicts');
+    if (record?.status === 'conflicting_evidence' || hasBothSides
+      || (assessment && ['partially_supported', 'unverifiable', 'misleading'].includes(assessment.verdict))) {
+      add({ kind: 'relation_assertion', id: relation.id,
+        label: relation.subject + ' ' + relation.predicate + ' ' + relation.object },
+      'Material relation remains disputed or unresolved; independently test the asserted relationship.');
+    }
+  }
+  for (const finding of input.reasoningIssues ?? []) {
+    if (['suspected', 'substantiated'].includes(finding.status) && finding.materiality === 'high') {
+      add({ kind: 'reasoning_issue', id: finding.id,
+        label: finding.kind + ' on ' + finding.claimId + ': ' + finding.description },
+      'A high-materiality reasoning issue remains open: ' + finding.rationale);
+    }
+  }
+  return [...risks.values()].sort((a, b) =>
+    (a.severity === b.severity ? 0 : a.severity === 'critical' ? -1 : 1)
+      || (a.target.kind + ':' + a.target.id).localeCompare(b.target.kind + ':' + b.target.id));
+}
+
 const EXPLICIT_CHALLENGE = /(?:挑战|质疑|反证|反驳|压力测试|找漏洞|挑错|grill(?:ing)?|challenge(?:r)?|stress[- ]?test|falsif(?:y|ication)|red[- ]?team|devil['’]?s advocate)/i;
 const DISABLE_CHALLENGE = /(?:不要|别|不做|不需要|无需|不启用|不进行|不执行|不开展|不再|不).{0,10}(?:挑战|质疑|反证|挑战者)|\b(?:no|skip|disable|turn off)\s+(?:the\s+)?(?:challenger|challenge|grilling)\b|\b(?:do not|don't)\s+(?:run|use|start|perform)\s+(?:the\s+)?(?:challenger|challenge|grilling)\b/i;
 
@@ -173,15 +269,18 @@ export function isChallengeRequested(prompt: string): boolean {
 /**
  * Selects challenge targets deterministically so the random sample is reproducible
  * and can be recorded in the audit ledger. Explicit user requests select every
- * supplied target; random sampling is capped to control verification cost.
+ * supplied target. Material unresolved risks are selected deterministically,
+ * while random sampling remains opt-in and independently capped.
  */
 export function selectChallengeTargets(input: {
   auditId: string;
   prompt?: string;
   targets: ChallengeTargetRef[];
+  materialRisks?: MaterialChallengeRisk[];
   sampleRate?: number;
   seed?: string;
   maxRandomTargets?: number;
+  maxMaterialRiskTargets?: number;
   decidedAt?: string;
 }): ChallengerSelection {
   if (!input.auditId.trim()) throw new TypeError('auditId is required.');
@@ -194,6 +293,10 @@ export function selectChallengeTargets(input: {
   if (!Number.isSafeInteger(maxRandomTargets) || maxRandomTargets < 1) {
     throw new RangeError('maxRandomTargets must be a positive integer.');
   }
+  const maxMaterialRiskTargets = input.maxMaterialRiskTargets ?? 3;
+  if (!Number.isSafeInteger(maxMaterialRiskTargets) || maxMaterialRiskTargets < 1) {
+    throw new RangeError('maxMaterialRiskTargets must be a positive integer.');
+  }
   const uniqueTargets = new Map<string, ChallengeTargetRef>();
   for (const target of input.targets) {
     if (!target.id.trim()) throw new TypeError('Challenge target ID is required.');
@@ -205,32 +308,47 @@ export function selectChallengeTargets(input: {
   const prompt = input.prompt ?? '';
   const explicit = isChallengeRequested(prompt);
   const disabled = isChallengeDisabled(prompt);
+  const candidateKeys = new Set(targets.map((target) => target.kind + ':' + target.id));
+  const riskByKey = new Map((input.materialRisks ?? [])
+    .filter((risk) => candidateKeys.has(risk.target.kind + ':' + risk.target.id))
+    .map((risk) => [risk.target.kind + ':' + risk.target.id, risk]));
+  const selectedRiskKeys = new Set([...riskByKey.entries()]
+    .sort((a, b) => (a[1].severity === b[1].severity ? 0 : a[1].severity === 'critical' ? -1 : 1)
+      || a[0].localeCompare(b[0]))
+    .slice(0, maxMaterialRiskTargets)
+    .map(([key]) => key));
+  const useMaterialRisks = !explicit && !disabled && selectedRiskKeys.size > 0;
   const decisions = targets.map((target) => {
+    const key = target.kind + ':' + target.id;
+    const risk = riskByKey.get(key);
     const sampleValue = computeChallengeSampleValue(samplingKey, target);
     return {
       target,
       sampleValue,
-      selected: explicit || (!disabled && sampleValue < sampleRate),
+      selected: explicit || (!disabled && (useMaterialRisks
+        ? selectedRiskKeys.has(key)
+        : sampleValue < sampleRate)),
+      ...(risk ? { riskReason: risk.reason } : {}),
     };
   });
-  if (!explicit && !disabled) {
+  if (!explicit && !disabled && !useMaterialRisks) {
     const selected = decisions.filter((item) => item.selected)
       .sort((a, b) => a.sampleValue - b.sampleValue)
       .slice(0, maxRandomTargets);
     const selectedKeys = new Set(selected.map((item) => item.target.kind + ':' + item.target.id));
-    for (const decision of decisions) {
-      decision.selected = selectedKeys.has(decision.target.kind + ':' + decision.target.id);
-    }
+    for (const decision of decisions) decision.selected = selectedKeys.has(decision.target.kind + ':' + decision.target.id);
   }
   const selectedCount = decisions.filter((x) => x.selected).length;
   const trigger: ChallengeTrigger = explicit
     ? 'user_requested'
     : disabled ? 'disabled_by_user'
-      : selectedCount > 0 ? 'random_sample' : 'not_selected';
+      : useMaterialRisks ? 'material_risk'
+        : selectedCount > 0 ? 'random_sample' : 'not_selected';
   return {
     trigger,
     sampleRate,
     maxRandomTargets,
+    ...(trigger === 'material_risk' ? { maxMaterialRiskTargets } : {}),
     samplingKey,
     policyVersion: 'challenger-sampling-v1',
     decidedAt: input.decidedAt ?? new Date().toISOString(),
@@ -239,9 +357,11 @@ export function selectChallengeTargets(input: {
       ? 'The user explicitly requested adversarial review.'
       : disabled
         ? 'The user explicitly disabled Challenger for this audit.'
-        : selectedCount > 0
-        ? 'Stable pseudo-random sampling selected targets within the configured cost budget.'
-        : 'No target was selected by the configured random sample.',
+        : useMaterialRisks
+          ? 'Material unresolved risks triggered a deterministic, capped adversarial review.'
+          : selectedCount > 0
+            ? 'Stable pseudo-random sampling selected targets within the configured cost budget.'
+            : 'No target was selected by the configured random sample.',
   };
 }
 
