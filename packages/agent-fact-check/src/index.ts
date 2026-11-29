@@ -122,6 +122,42 @@ export interface NumericCheck {
   inputs: Record<string, number>;
   passed: boolean;
 }
+export type CredibilityLevel = 'very_high' | 'high' | 'moderate' | 'low' | 'insufficient';
+export type AssessmentActorKind = 'human' | 'agent' | 'model' | 'deterministic_rule';
+export interface AssessmentActor {
+  kind: AssessmentActorKind;
+  id: string;
+  name: string;
+  provider?: string;
+  model?: string;
+  modelVersion?: string;
+  promptVersion?: string;
+  ruleVersion?: string;
+}
+export interface CredibilityDimensions {
+  sourceQuality: CredibilityLevel;
+  evidenceDirectness: CredibilityLevel;
+  independence: CredibilityLevel;
+  consistency: CredibilityLevel;
+  temporalRelevance: CredibilityLevel;
+  scopeMatch: CredibilityLevel;
+}
+export interface ClaimCredibilityRating {
+  id: string;
+  claimId: string;
+  level: CredibilityLevel;
+  dimensions: CredibilityDimensions;
+  rationale: string;
+  supportingPassageIds: string[];
+  contradictingPassageIds: string[];
+  actor: AssessmentActor;
+  assessedAt: string;
+  rubricVersion: string;
+  supersedesRatingId?: string;
+  /** A qualitative evidence-strength judgment, not P(claim is true). */
+  interpretation: 'evidence_strength_not_truth_probability';
+}
+
 export interface EvidenceCoverage {
   totalClaims: number;
   assessedClaims: number;
