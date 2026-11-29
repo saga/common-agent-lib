@@ -227,3 +227,5 @@ function assertFiniteNonNegative(value: number, name: string): void {
 }
 
 export * from './audit.js';
+
+export * from './evaluation.js';
