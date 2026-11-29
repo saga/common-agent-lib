@@ -73,6 +73,18 @@ export interface AuditNumericCheck extends NumericCheck {
   id: string;
   claimId: string;
 }
+export interface RelationAssertion {
+  id: string;
+  subject: string;
+  predicate: string;
+  object: string;
+  sourceDocumentId: string;
+  chunkId: string;
+  claimIds: string[];
+  sourceQuote: string;
+  sourceLocation?: Record<string, string | number>;
+}
+
 export interface AuditLedger {
   schemaVersion: 1;
   auditId: string;
@@ -86,6 +98,8 @@ export interface AuditLedger {
   evidenceLinks: ClaimEvidenceLink[];
   citations: CitationAuditRecord[];
   numericChecks: AuditNumericCheck[];
+  /** Optional graph assertions extracted from source Claims; never treated as verified facts. */
+  relationAssertions?: RelationAssertion[];
   assessments: VerificationAssessment[];
   status: 'partial' | 'completed';
   createdAt: string;
@@ -107,7 +121,10 @@ export type AuditIssueCode =
   | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp' | 'completed_audit_has_unreadable_blocks'
   | 'missing_block_locator' | 'missing_claim_source_text' | 'no_evidence_without_search'
   | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_passage_not_linked' | 'assessment_without_evidence'
-  | 'conflicting_evidence_missing_both_sides';
+  | 'conflicting_evidence_missing_both_sides'
+  | 'relation_assertion_missing_endpoint' | 'relation_assertion_missing_claim'
+  | 'relation_assertion_unknown_claim' | 'relation_assertion_source_mismatch'
+  | 'relation_assertion_quote_mismatch';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -156,6 +173,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.citations, 'citations');
   unique(ledger.numericChecks, 'numericChecks');
   unique(ledger.assessments, 'assessments');
+  unique(ledger.relationAssertions ?? [], 'relationAssertions');
 
   const claimIds = new Set(ledger.claims.map((x) => x.id));
   const blockIds = new Set(ledger.blocks.map((x) => x.id));
@@ -227,6 +245,33 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   }
   for (const claim of ledger.claims) {
     if (!recordByClaim.has(claim.id)) issue('missing_claim_record', 'Every extracted Claim requires a research status record.', claim.id, 'claimRecords');
+  }
+
+  for (const assertion of ledger.relationAssertions ?? []) {
+    if (!assertion.subject.trim() || !assertion.predicate.trim() || !assertion.object.trim()) {
+      issue('relation_assertion_missing_endpoint', 'Relation assertion requires subject, predicate and object.', assertion.id, 'relationAssertions');
+    }
+    if (!assertion.sourceDocumentId.trim() || !assertion.chunkId.trim() || !assertion.sourceQuote.trim()) {
+      issue('relation_assertion_missing_claim', 'Relation assertion requires source document, chunk and exact source quote.', assertion.id, 'relationAssertions');
+    }
+    if (assertion.claimIds.length === 0) {
+      issue('relation_assertion_missing_claim', 'Relation assertion must map to at least one original Claim.', assertion.id, 'relationAssertions.claimIds');
+    }
+    for (const claimId of assertion.claimIds) {
+      const claim = ledger.claims.find((item) => item.id === claimId);
+      if (!claim) {
+        issue('relation_assertion_unknown_claim', 'Relation assertion refers to an unknown Claim.', assertion.id, 'relationAssertions.claimIds');
+        continue;
+      }
+      if (claim.document.documentId !== assertion.sourceDocumentId) {
+        issue('relation_assertion_source_mismatch', 'Relation assertion source document differs from its Claim source document.', assertion.id, 'relationAssertions.sourceDocumentId');
+      }
+      if (assertion.sourceQuote.trim()
+        && !claim.text.includes(assertion.sourceQuote)
+        && !claim.location.quote.includes(assertion.sourceQuote)) {
+        issue('relation_assertion_quote_mismatch', 'Relation assertion quote must be traceable to the original Claim text or source quote.', assertion.id, 'relationAssertions.sourceQuote');
+      }
+    }
   }
 
   for (const search of ledger.searches) {
