@@ -91,11 +91,11 @@ export function createShanghaiAiClaimCase(input: {
       query: '人工智能导致陈吉宁接受调查 证据', surface: 'official-government-and-news',
       intent: 'support', searchedAt: capturedAt, status: 'completed',
     }, {
-      id: 'search-relation-counter', claimIds: ['claim-ai-cause'], relationIds: ['relation-ai-cause'],
+      id: 'search-relation-counter', claimIds: ['claim-ai-cause'], relationIds: [relationId],
       query: '陈吉宁接受调查 官方调查通报 原因', surface: 'official-government',
       intent: 'counter', searchedAt: capturedAt, status: 'completed',
     }, {
-      id: 'search-relation-independent', claimIds: ['claim-ai-cause'], relationIds: ['relation-ai-cause'],
+      id: 'search-relation-independent', claimIds: ['claim-ai-cause'], relationIds: [relationId],
       query: 'Chen Jining AI investigation causal evidence', surface: 'independent-news',
       intent: 'independent', searchedAt: capturedAt, status: 'completed',
     }],
@@ -159,7 +159,7 @@ export function createShanghaiAiClaimCase(input: {
       independentSearchRequired: true, counterSearchRequired: true,
     }],
     relationAssessments: [{
-      id: 'relation-assessment-ai-cause', relationAssertionId: 'relation-ai-cause', verdict: 'unverifiable',
+      id: 'relation-assessment-ai-cause', relationAssertionId: relationId, verdict: 'unverifiable',
       summary: 'No reliable evidence establishes a causal link between AI and the investigation.',
       reasoning: 'The official notice confirms the investigation but gives no cause. Reporting that discusses the event does not establish an AI-related causal mechanism.',
       evidencePassageIds: [], limitations: ['The public notice does not disclose detailed case facts or a specific cause.'],
