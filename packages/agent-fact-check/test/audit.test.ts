@@ -174,3 +174,22 @@ test('recomputes numeric pass/fail from values and tolerances', () => {
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'numeric_check_result_mismatch'));
 });
+
+test('does not mark an audit complete when a document block was unreadable', () => {
+  const ledger = baseLedger();
+  ledger.blocks.push({
+    id: 'block-unreadable', kind: 'table', locator: 'page 2, table 1',
+    disposition: 'unreadable', claimIds: [], extractionWarning: 'Table extraction failed.',
+  });
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'completed_audit_has_unreadable_blocks'));
+});
+
+test('requires a completed search before recording no relevant evidence', () => {
+  const ledger = baseLedger();
+  ledger.claimRecords[0].status = 'no_relevant_evidence';
+  ledger.assessments[0].verdict = 'unverifiable';
+  ledger.searches = [];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'no_evidence_without_search'));
+});
