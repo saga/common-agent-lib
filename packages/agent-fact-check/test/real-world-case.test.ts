@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareCrossDocumentAssertions, validateAuditLedger } from '../src/index.js';
+import { buildEvidenceSourceLineage, compareCrossDocumentAssertions, validateAuditLedger } from '../src/index.js';
 import { createShanghaiAiClaimCase } from './fixtures/shanghai-ai-claim.js';
 
 test('real-world Shanghai AI-cause claim completes with role disambiguation and an unverifiable causal verdict', () => {
@@ -26,6 +26,39 @@ test('does not turn missing causal evidence into a contradicted verdict', () => 
   const { ledger } = createShanghaiAiClaimCase();
   assert.equal(ledger.relationAssessments?.[0]?.verdict, 'unverifiable');
   assert.deepEqual(ledger.relationAssessments?.[0]?.evidencePassageIds, []);
+});
+
+test('SAP restructuring reports retain Bloomberg dependency and leave unverified sources unknown', () => {
+  const lineage = buildEvidenceSourceLineage([
+    { id: 'source-bloomberg', derivedFrom: [], lineageStatus: 'unknown' },
+    { id: 'source-cnbc', derivedFrom: ['source-bloomberg'], lineageStatus: 'known_dependent' },
+    { id: 'source-reuters', derivedFrom: [], lineageStatus: 'unknown' },
+    { id: 'source-sap-q3', derivedFrom: [], lineageStatus: 'verified_independent' },
+  ]);
+  assert.equal(lineage.get('source-cnbc')?.status, 'known_dependent');
+  assert.deepEqual(lineage.get('source-cnbc')?.sourceLineageIds, ['source-bloomberg', 'source-cnbc']);
+  assert.equal(lineage.get('source-reuters')?.status, 'unknown');
+  assert.equal(lineage.get('source-sap-q3')?.status, 'verified_independent');
+
+  const findings = compareCrossDocumentAssertions([{
+    id: 'cnbc-report', targetKind: 'claim', targetId: 'claim-cuts',
+    subject: 'SAP', predicate: 'weighs_job_cuts', object: 'at_least_10000',
+    sourceAuditId: 'audit-cnbc', sourceDocumentId: 'doc-cnbc',
+    sourceQuote: 'SAP weighs cutting at least 10,000 jobs.',
+    polarity: 'affirmed', period: '2026-11', scope: 'global',
+    sourceLineageIds: lineage.get('source-cnbc')!.sourceLineageIds,
+    independenceStatus: lineage.get('source-cnbc')!.status,
+  }, {
+    id: 'reuters-report', targetKind: 'claim', targetId: 'claim-cuts',
+    subject: 'SAP', predicate: 'weighs_job_cuts', object: 'at_least_10000',
+    sourceAuditId: 'audit-reuters', sourceDocumentId: 'doc-reuters',
+    sourceQuote: 'SAP is considering major job cuts.',
+    polarity: 'affirmed', period: '2026-11', scope: 'global',
+    sourceLineageIds: lineage.get('source-reuters')!.sourceLineageIds,
+    independenceStatus: lineage.get('source-reuters')!.status,
+  }]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].kind, 'independence_unknown');
 });
 
 test('cross-document consistency does not count copied official notices as independent corroboration', () => {
