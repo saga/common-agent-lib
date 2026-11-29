@@ -128,7 +128,7 @@ export function compareCrossDocumentAssertions(
         }
         const sameScope = normalizeConsistencyKey(a.scope ?? '') === normalizeConsistencyKey(b.scope ?? '');
         if (!sameScope) {
-          findings.push(makeFinding('scope_difference', a, b,
+          findings.push(makeFinding(a.scope && b.scope ? 'scope_difference' : 'context_incomplete', a, b,
             'The assertions have different or incomplete scope metadata; do not compare them as a contradiction until scope equivalence is established.'));
           continue;
         }
@@ -196,6 +196,31 @@ export function compareCrossDocumentAssertions(
         const pairKey = [a.id, b.id].sort().join('|');
         if (seen.has(pairKey)) continue;
         seen.add(pairKey);
+        const commonLineage = (a.sourceLineageIds ?? []).filter((x) => (b.sourceLineageIds ?? []).includes(x));
+        if (commonLineage.length) {
+          findings.push(makeFinding('shared_upstream_source', a, b,
+            'Both reversed assertions derive from the same upstream source: ' + commonLineage.join(', ') + '.'));
+          continue;
+        }
+        if (a.period !== b.period) {
+          findings.push(makeFinding(a.period && b.period ? 'temporal_difference' : 'context_incomplete', a, b,
+            'The reversed assertions have different or incomplete reporting periods.'));
+          continue;
+        }
+        if (normalizeConsistencyKey(a.scope ?? '') !== normalizeConsistencyKey(b.scope ?? '')) {
+          findings.push(makeFinding(a.scope && b.scope ? 'scope_difference' : 'context_incomplete', a, b,
+            'The reversed assertions have different or incomplete scopes.'));
+          continue;
+        }
+        const overlap = datesOverlap(a, b);
+        if (overlap === false) {
+          findings.push(makeFinding('temporal_difference', a, b, 'The reversed assertions refer to non-overlapping validity periods.'));
+          continue;
+        }
+        if (overlap === undefined && (a.validFrom || a.validTo || b.validFrom || b.validTo)) {
+          findings.push(makeFinding('context_incomplete', a, b, 'The reversed assertions have incomplete validity-period metadata.'));
+          continue;
+        }
         findings.push(makeFinding('direction_conflict', a, b,
           'The same directional predicate is asserted with reversed subject and object. Confirm that the predicate is directional and entity resolution is correct.'));
       }
