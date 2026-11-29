@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { AuditLedger } from '@saga/agent-fact-check';
 import type { CopilotAgentRuntime, CopilotCreateSessionConfig } from '@saga/copilot-agent-runtime';
 import type {
   FactCheckWorkExecution, FactCheckWorkItem, FactCheckWorkerIdentity, ImmutableInputRef,
@@ -79,7 +78,9 @@ export class CopilotFactCheckWorker {
       const baseConfig = await this.options.createSessionConfig(item);
       const config: CopilotCreateSessionConfig = { ...baseConfig, sessionId };
       worker = this.options.identifyWorker(item, config);
-      if (!worker.actorId.trim() || !worker.actorName.trim()) {
+      worker.runtimeVersion ??= '0.1.0';
+      if (!worker.actorId.trim() || !worker.actorName.trim()
+        || !worker.provider?.trim() || !worker.model?.trim() || !worker.promptVersion?.trim()) {
         throw Object.assign(new Error('Worker identity is incomplete.'), { code: 'invalid_worker_identity' });
       }
 
