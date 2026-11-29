@@ -41,8 +41,36 @@ test('computes extraction, omission, verdict, relation and audit metrics', () =>
   assert.equal(report.overall.verdictAccuracy.value, 1);
   assert.equal(report.overall.evidenceRelationAccuracy.value, 1);
   assert.equal(report.overall.citationStateAccuracy.value, 1);
+  assert.equal(report.overall.sourceLineageAccuracy.value, null);
   assert.equal(report.overall.auditValidationAccuracy.value, 1);
   assert.equal(report.failures.length, 0);
+});
+
+test('scores source-lineage states and exposes an incorrect independence claim', () => {
+  const lineageCases: FactCheckEvaluationCase[] = [{
+    id: 'sap-news-lineage',
+    category: 'source_lineage',
+    description: 'CNBC repeats Bloomberg; Reuters lineage remains unknown.',
+    goldClaimIds: ['claim-1'],
+    goldSourceLineage: {
+      'source-cnbc': 'known_dependent',
+      'source-bloomberg': 'unknown',
+      'source-reuters': 'unknown',
+      'source-sap-q3': 'verified_independent',
+    },
+  }];
+  const report = evaluateFactCheckCases(lineageCases, [{
+    caseId: 'sap-news-lineage',
+    predictedClaimIds: ['claim-1'],
+    predictedSourceLineage: {
+      'source-cnbc': 'known_dependent',
+      'source-bloomberg': 'unknown',
+      'source-reuters': 'verified_independent',
+      'source-sap-q3': 'verified_independent',
+    },
+  }]);
+  assert.equal(report.overall.sourceLineageAccuracy.value, 0.75);
+  assert.ok(report.failures.some((item) => item.check === 'source_lineage:source-reuters'));
 });
 
 test('reports missing observations and does not invent metrics for empty denominators', () => {
