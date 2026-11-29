@@ -491,3 +491,35 @@ test('rejects document artifact references whose content hash changed', () => {
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'document_artifact_hash_mismatch'));
 });
+
+
+test('does not complete an audit while relation verification is open', () => {
+  const ledger = baseLedger();
+  ledger.relationAssertions = [{
+    id: 'relation-open', subject: 'A', predicate: 'owns', object: 'B',
+    sourceDocumentId: 'doc-1', chunkId: 'block-1', claimIds: ['claim-1'],
+    sourceQuote: 'Revenue increased from 100 to 120 million.',
+  }];
+  ledger.relationAuditRecords = [{ relationAssertionId: 'relation-open', status: 'in_progress' }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'completed_audit_has_open_relations'));
+});
+
+test('requires a relation-specific search before marking a relation unverifiable', () => {
+  const ledger = baseLedger();
+  ledger.relationAssertions = [{
+    id: 'relation-unknown', subject: 'A', predicate: 'owns', object: 'B',
+    sourceDocumentId: 'doc-1', chunkId: 'block-1', claimIds: ['claim-1'],
+    sourceQuote: 'Revenue increased from 100 to 120 million.',
+  }];
+  ledger.relationAuditRecords = [{ relationAssertionId: 'relation-unknown', status: 'no_relevant_evidence' }];
+  ledger.relationAssessments = [{
+    id: 'relation-assessment-unknown', relationAssertionId: 'relation-unknown', verdict: 'unverifiable',
+    summary: 'Could not verify.', reasoning: 'No relevant evidence was found.',
+    evidencePassageIds: [], limitations: ['Search results were inconclusive.'],
+    checkedAt: '2026-11-29T12:00:00Z', confidence: 'medium',
+    actor: { kind: 'agent', id: 'relation-reviewer', name: 'Relation Reviewer' },
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'relation_no_evidence_without_search'));
+});
