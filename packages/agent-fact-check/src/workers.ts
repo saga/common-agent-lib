@@ -98,6 +98,14 @@ export function validateWorkExecutions(
   const issues: string[] = [];
   const items = new Map(plan.workItems.map((item) => [item.id, item]));
   const seen = new Set<string>();
+  for (const item of plan.workItems) {
+    if (item.isolation.siblingOutputsVisible !== false || item.isolation.mutableSharedMemory !== false) {
+      issues.push('isolation_policy_violation:' + item.id);
+    }
+    for (const dependency of item.dependsOn) {
+      if (!items.has(dependency)) issues.push('unknown_dependency:' + item.id + ':' + dependency);
+    }
+  }
   for (const execution of executions) {
     const item = items.get(execution.workItemId);
     if (!item) {
@@ -111,6 +119,12 @@ export function validateWorkExecutions(
     }
     if (execution.status === 'completed' && execution.outputRefs.length === 0) {
       issues.push('completed_without_output:' + execution.workItemId);
+    }
+    const allowedInputIds = new Set([...item.inputs, ...item.sharedContextRefs].map((input) => input.id));
+    for (const suppliedInputId of Object.keys(execution.inputHashes)) {
+      if (!allowedInputIds.has(suppliedInputId)) {
+        issues.push('unapproved_context_input:' + execution.workItemId + ':' + suppliedInputId);
+      }
     }
     for (const input of [...item.inputs, ...item.sharedContextRefs]) {
       if (execution.inputHashes[input.id] !== input.contentHash) {
