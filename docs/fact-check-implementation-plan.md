@@ -1,9 +1,9 @@
 # Fact Check：评估、实体关系抽取与验证实施计划
 
-**状态：** Audit Ledger Validator 已实现；Evaluation 初始版本已实现；实体关系抽取待实施。  
+**状态：** Audit Ledger Validator 已实现；Evaluation 初始版本已实现；Anthropic 风格 Python 图抽取第一阶段已提交，待执行环境验证及 Audit Ledger 深度集成。  
 **范围：** `@saga/agent-fact-check`、Fact Check Skill、Python 抽取工具、测试数据与验证脚本。
 
-## 核心实现原则
+## 重要架构决策\n\n- [ADR 0017：采用 Anthropic Cookbook 的实体关系抽取流程](adr/0017-fact-check-entity-relation-extraction.md)。\n- 先采用 Python + Pydantic + NetworkX + JSON；不引入 SQLite/Neo4j。\n- Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。\n\n## 核心实现原则
 
 以 Anthropic Claude Cookbook 的 [Knowledge Graph Construction with Claude](https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/knowledge_graph) 作为实体关系抽取的默认实现蓝本。优先直接采用其已验证的技术和流程，不另造平行架构。
 
@@ -66,7 +66,7 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [ ] JSON snapshot / import / export；此阶段不引入 SQLite、Neo4j 或向量数据库。
 - [ ] 增加实体消歧 over-merge / under-merge、方向颠倒、无效端点、关系 predicate 错误和证据定位错误测试。
 
-**验收：** 可用 Claude 完成 Cookbook 同等流程；至少一个非 Claude Provider 可通过 adapter 输出相同 Schema；抽取、消歧、构图、查询和评估均可独立运行；抽取失败或消歧漏项不会静默丢失实体/关系。
+**验收：** 第一阶段代码已提交；需在实际 checkout 安装 Python extras 并运行 pytest。Claude API 的端到端验收需要配置 Anthropic credentials；非 Claude adapter 使用 fake/provider contract 测试。
 
 ### P3 — Fact Check 关系核查集成
 
