@@ -4,6 +4,7 @@ import type { AssessmentActor } from './index.js';
 export type ConsistencyFindingKind =
   | 'corroborates'
   | 'polarity_conflict'
+  | 'direction_conflict'
   | 'numeric_conflict'
   | 'temporal_difference'
   | 'scope_difference'
@@ -21,6 +22,8 @@ export interface ConsistencyAssertion {
   sourceDocumentId: string;
   sourceQuote: string;
   polarity?: 'affirmed' | 'negated';
+  /** Set only when the normalized predicate is known to be directional. */
+  directional?: boolean;
   value?: number;
   unit?: string;
   validFrom?: string;
@@ -169,6 +172,32 @@ export function compareCrossDocumentAssertions(
           findings.push(makeFinding('context_incomplete', a, b,
             'The normalized assertions match, but there is insufficient metadata to establish independent corroboration.'));
         }
+      }
+    }
+  }
+  const directedPairs = new Map<string, ConsistencyAssertion[]>();
+  for (const item of assertions) {
+    if (!item.directional) continue;
+    const pair = [normalizeConsistencyKey(item.subject), normalizeConsistencyKey(item.object)].sort().join('|');
+    const key = normalizeConsistencyKey(item.predicate) + '|' + pair;
+    const group = directedPairs.get(key) ?? [];
+    group.push(item);
+    directedPairs.set(key, group);
+  }
+  for (const group of directedPairs.values()) {
+    for (let i = 0; i < group.length; i += 1) {
+      for (let j = i + 1; j < group.length; j += 1) {
+        const a = group[i];
+        const b = group[j];
+        if (a.sourceDocumentId === b.sourceDocumentId) continue;
+        const reversed = normalizeConsistencyKey(a.subject) === normalizeConsistencyKey(b.object)
+          && normalizeConsistencyKey(a.object) === normalizeConsistencyKey(b.subject);
+        if (!reversed) continue;
+        const pairKey = [a.id, b.id].sort().join('|');
+        if (seen.has(pairKey)) continue;
+        seen.add(pairKey);
+        findings.push(makeFinding('direction_conflict', a, b,
+          'The same directional predicate is asserted with reversed subject and object. Confirm that the predicate is directional and entity resolution is correct.'));
       }
     }
   }
