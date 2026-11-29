@@ -191,6 +191,43 @@
       }
     },
     {
+      "id": "sap-layoff-ai-restructuring-2026",
+      "category": "source_lineage",
+      "description": "Provisional regression seed based on reporting and SAP disclosures available 2026-11-29. Checks that the Bloomberg-sourced CNBC article is not independent corroboration, Reuters lineage remains unknown unless proven otherwise, CFO productivity remarks do not prove the reported job-cut number, and strong Q3 growth does not by itself disprove cost restructuring. Human review is required before model calibration.",
+      "goldClaimIds": [
+        "claim-sap-finalized-10000-cuts",
+        "claim-cfo-ai-productivity-headcount",
+        "claim-ai-directly-caused-10000-cuts",
+        "claim-sap-operating-crisis",
+        "claim-sap-cloud-growth-legacy-decline"
+      ],
+      "highPriorityClaimIds": [
+        "claim-sap-finalized-10000-cuts",
+        "claim-ai-directly-caused-10000-cuts"
+      ],
+      "goldVerdicts": {
+        "claim-sap-finalized-10000-cuts": "contradicted",
+        "claim-cfo-ai-productivity-headcount": "supported",
+        "claim-ai-directly-caused-10000-cuts": "unverifiable",
+        "claim-sap-operating-crisis": "unverifiable",
+        "claim-sap-cloud-growth-legacy-decline": "supported"
+      },
+      "goldEvidenceRelations": {
+        "passage-bloomberg-cuts-report": "supports",
+        "passage-sap-no-final-decision": "contradicts",
+        "passage-cfo-ai-headcount-remarks": "supports",
+        "passage-cfo-does-not-quantify-10000": "qualifies",
+        "passage-sap-q3-financials": "supports"
+      },
+      "goldSourceLineage": {
+        "source-cnbc": "known_dependent",
+        "source-bloomberg": "unknown",
+        "source-reuters": "unknown",
+        "source-sap-q3": "verified_independent",
+        "source-cfo-conference": "verified_independent"
+      }
+    },
+    {
       "id": "reasoning-valid-correlation",
       "category": "reasoning_audit",
       "description": "A report accurately describes an observed correlation and limits the conclusion to association rather than causation.",
