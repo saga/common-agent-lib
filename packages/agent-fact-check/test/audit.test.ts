@@ -70,6 +70,10 @@ function baseLedger(): AuditLedger {
       id: 'graph-snapshot', role: 'graph_snapshot',
       uri: 's3://fact-check/audit-1/graph.json', contentHash: 'sha256:graph',
       capturedAt: '2026-11-29T11:45:00Z', storageProvider: 's3', versionId: 'graph-v1',
+    }, {
+      id: 'source-capture-1', role: 'source_capture',
+      uri: 's3://fact-check/audit-1/source-1.txt', contentHash: 'sha256:source-1',
+      capturedAt: '2026-11-29T11:30:00Z', storageProvider: 's3', versionId: 'source-v1',
     }],
     blocks: [{
       id: 'block-1', kind: 'paragraph', locator: 'page 1, paragraph 1',
@@ -80,11 +84,13 @@ function baseLedger(): AuditLedger {
       claimId: 'claim-1', blockIds: ['block-1'], status: 'completed',
       counterEvidenceSearchRequired: false,
     }],
-    searches: [{ id: 'search-counter-1', claimIds: ['claim-1'], query: 'Example Corp revenue decrease correction', surface: 'web', intent: 'counter', searchedAt: '2026-11-29T11:20:00Z', status: 'completed' }],
+    searches: [{ id: 'search-counter-1', claimIds: ['claim-1'], query: 'Example Corp revenue decrease correction', surface: 'web', intent: 'counter', searchedAt: '2026-11-29T11:20:00Z', status: 'completed', resultSourceIds: ['source-1'] }],
     sources: [{
       id: 'source-1', title: 'Annual filing', uri: 'https://example.org/filing',
       sourceKind: 'audited_financial', accessedAt: '2026-11-29T11:30:00Z',
-      isPrimarySource: true, derivedFrom: [],
+      isPrimarySource: true, derivedFrom: [], lineageStatus: 'verified_independent',
+      discoveredBySearchIds: ['search-counter-1'], contentHash: 'sha256:source-1',
+      artifactId: 'source-capture-1',
     }],
     passages: [{
       id: 'passage-1', sourceId: 'source-1',
@@ -198,6 +204,55 @@ test('requires assessment evidence to resolve to a linked inspected passage', ()
   ledger.assessments[0].evidencePassageIds = ['invented-passage'];
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'assessment_unknown_passage'));
+});
+
+test('rejects a supported verdict when the only linked evidence contradicts the Claim', () => {
+  const ledger = baseLedger();
+  ledger.evidenceLinks[0].relation = 'contradicts';
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'assessment_verdict_evidence_mismatch'));
+});
+
+test('rejects a contradicted verdict when the only linked evidence supports the Claim', () => {
+  const ledger = baseLedger();
+  ledger.assessments[0].verdict = 'contradicted';
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'assessment_verdict_evidence_mismatch'));
+});
+
+test('requires explicit reconciliation when both evidence directions accompany a decisive verdict', () => {
+  const ledger = baseLedger();
+  ledger.passages.push({
+    id: 'passage-2', sourceId: 'source-1',
+    text: 'A later correction says the prior number was misstated.',
+    location: { page: 11, quote: 'A later correction says the prior number was misstated.' },
+  });
+  ledger.evidenceLinks.push({
+    claimId: 'claim-1', evidencePassageId: 'passage-2', relation: 'contradicts',
+    rationale: 'The later correction conflicts with the earlier figures.',
+    directness: 'direct',
+  });
+  assert.ok(validateAuditLedger(ledger).issues.some((x) => x.code === 'assessment_conflict_unresolved'));
+
+  ledger.assessments[0].evidenceReconciliation = {
+    rationale: 'The correction applies to a different reporting scope.',
+    decisiveFactors: ['The correction covers a subsidiary rather than the consolidated group.'],
+    opposingPassageIds: ['passage-2'],
+  };
+  assert.equal(validateAuditLedger(ledger).issues.some((x) => x.code === 'assessment_conflict_unresolved'), false);
+});
+
+test('requires immutable snapshots for sources used by completed verdicts', () => {
+  const ledger = baseLedger();
+  delete ledger.sources[0].artifactId;
+  delete ledger.sources[0].contentHash;
+  assert.ok(validateAuditLedger(ledger).issues.some((x) => x.code === 'used_source_snapshot_missing'));
+});
+
+test('requires search result and source discovery provenance to link in both directions', () => {
+  const ledger = baseLedger();
+  ledger.sources[0].discoveredBySearchIds = [];
+  assert.ok(validateAuditLedger(ledger).issues.some((x) => x.code === 'search_source_link_invalid'));
 });
 
 test('does not allow evidence-based verdicts without Claim-Evidence links', () => {
