@@ -77,3 +77,15 @@ The first TypeScript integration keeps the graph model separate while making its
 - Assertions without Claim IDs or exact source quotes remain validation failures; the bridge does not invent provenance.
 
 This is the minimum bridge between the Cookbook graph and the existing Fact Check audit model. It does not make graph extraction a truth verdict and does not add a new graph database.
+
+
+## 2026-11-29 amendment: do not add a parallel standalone Fact model
+
+For the first implementation, the existing `Claim` remains the unit of verification. The structured `RelationAssertion` is the graph representation extracted from that Claim; it is not a second independently mutable Fact record.
+
+- Keep original wording, document location, metrics and qualifiers on the existing Claim.
+- Keep the extracted subject-predicate-object triple as a candidate RelationAssertion linked to one or more Claim IDs.
+- Keep inspected evidence on EvidencePassages and link it to the specific relation through RelationEvidenceLink when the passage actually bears on that relation.
+- Continue using Claim metrics and deterministic numeric checks for scalar facts that do not naturally form entity-to-entity edges.
+
+This avoids duplicating Claim lifecycle, time qualifiers and evidence state in a second Fact store. A richer Fact model should be considered only if real cross-document use cases cannot be represented by Claim + RelationAssertion + Evidence.
