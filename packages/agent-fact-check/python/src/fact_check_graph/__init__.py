@@ -4,6 +4,7 @@ from .adapters import (
     CallableGraphAdapter,
     ClaudeGraphAdapter,
     EntityResolver,
+    EntitySummarizer,
     GraphExtractor,
 )
 from .evaluation import evaluate_document, macro_average, precision_recall_f1
@@ -12,6 +13,8 @@ from .models import (
     DocumentGraph,
     Entity,
     EntityType,
+    EntityProfile,
+    TimeRange,
     ExtractedGraph,
     ExtractionSnapshot,
     Relation,
@@ -26,15 +29,17 @@ from .pipeline import (
     resolve_entity_clusters,
     save_snapshot,
     serialize_subgraph,
+    summarize_entity,
+    summarize_hub_entities,
     validate_extracted_graph,
 )
 
 __all__ = [
-    "CallableGraphAdapter", "ClaudeGraphAdapter", "EntityResolver", "GraphExtractor",
+    "CallableGraphAdapter", "ClaudeGraphAdapter", "EntityResolver", "EntitySummarizer", "GraphExtractor",
     "Cluster", "DocumentGraph", "Entity", "EntityType", "ExtractedGraph",
-    "ExtractionSnapshot", "Relation", "ResolvedClusters",
+    "ExtractionSnapshot", "EntityProfile", "TimeRange", "Relation", "ResolvedClusters",
     "build_graph", "content_sha256", "extract_document", "load_snapshot",
     "make_snapshot", "resolve_entity_clusters", "save_snapshot",
-    "serialize_subgraph", "validate_extracted_graph",
+    "serialize_subgraph", "summarize_entity", "summarize_hub_entities", "validate_extracted_graph",
     "evaluate_document", "macro_average", "precision_recall_f1",
 ]
