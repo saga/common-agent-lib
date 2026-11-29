@@ -1,6 +1,7 @@
 export type FactCheckWorkKind =
   | 'document_chunk_extract'
   | 'claim_verify'
+  | 'argument_analyze'
   | 'relation_verify'
   | 'consistency_review'
   | 'entity_resolve'
@@ -9,7 +10,7 @@ export type FactCheckWorkKind =
 
 export interface ImmutableInputRef {
   id: string;
-  kind: 'document' | 'claim' | 'evidence' | 'entity' | 'relation' | 'graph_snapshot' | 'worker_output' | 'trust_source' | 'assumption';
+  kind: 'document' | 'claim' | 'evidence' | 'entity' | 'relation' | 'graph_snapshot' | 'worker_output' | 'trust_source' | 'assumption' | 'argument_analysis' | 'reasoning_issue';
   contentHash: string;
   uri?: string;
 }

@@ -2,11 +2,11 @@ import type { AssessmentActor } from './index.js';
 import type {
   Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource,
 } from './index.js';
-import type { AuditAssumption, RelationAssertion, RelationEvidenceLink } from './audit.js';
+import type { AuditAssumption, RelationAssertion, RelationEvidenceLink, ReasoningIssue } from './audit.js';
 import type { TrustSourceSnapshot } from './trust-sources.js';
 
 export type ChallengeTrigger = 'user_requested' | 'random_sample' | 'not_selected' | 'disabled_by_user';
-export type ChallengeTargetKind = 'claim' | 'relation_assertion' | 'trust_source' | 'assumption';
+export type ChallengeTargetKind = 'claim' | 'relation_assertion' | 'trust_source' | 'assumption' | 'reasoning_issue';
 export type ChallengeOutcome = 'withstood' | 'weakened' | 'refuted' | 'unresolved';
 export type ChallengeQuestionKind = 'fact' | 'assumption' | 'decision';
 export type ChallengeQuestionStatus = 'open' | 'answered' | 'researched' | 'deferred';
@@ -78,6 +78,7 @@ export interface ChallengeCandidateInput {
   passages: EvidencePassage[];
   evidenceLinks: ClaimEvidenceLink[];
   relationEvidenceLinks?: RelationEvidenceLink[];
+  reasoningIssues?: ReasoningIssue[];
 }
 
 /**
@@ -98,6 +99,15 @@ export function collectChallengeCandidates(input: ChallengeCandidateInput): Chal
     if (material) {
       materialClaims.add(claim.id);
       add({ kind: 'claim', id: claim.id, label: claim.text });
+    }
+  }
+  for (const finding of input.reasoningIssues ?? []) {
+    if (['suspected', 'substantiated'].includes(finding.status) && finding.materiality !== 'low') {
+      add({
+        kind: 'reasoning_issue',
+        id: finding.id,
+        label: finding.kind + ' on ' + finding.claimId + ': ' + finding.description,
+      });
     }
   }
   for (const relation of input.relationAssertions ?? []) {

@@ -764,3 +764,200 @@ test('requires an explicit Challenger selection decision on completed modern aud
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((item) => item.code === 'challenge_selection_invalid'));
 });
+
+
+test('validates Toulmin argument analysis and keeps reasoning findings separate from factual verdicts', () => {
+  const ledger = baseLedger();
+  ledger.claimRecords[0].reasoningReviewRequired = true;
+  ledger.argumentAnalyses = [{
+    id: 'argument-1',
+    claimId: 'claim-1',
+    groundsPassageIds: ['passage-1'],
+    warrant: 'The figures refer to the same reporting entity, period and accounting basis.',
+    backingPassageIds: [],
+    qualifier: 'For the reporting period stated in the filing.',
+    rebuttals: ['A restatement could change the comparison.'],
+    alternativeExplanations: ['A change in reporting perimeter may explain the difference.'],
+    assumptionIds: [],
+    completeness: 'complete',
+    limitations: ['The filing does not explain every operational driver.'],
+    actor: { kind: 'agent', id: 'argument-reviewer', name: 'Argument Reviewer' },
+    assessedAt: '2026-11-29T12:05:00Z',
+  }];
+  ledger.reasoningIssues = [{
+    id: 'reasoning-1',
+    claimId: 'claim-1',
+    argumentAnalysisId: 'argument-1',
+    family: 'inferential',
+    kind: 'false_cause',
+    status: 'suspected',
+    materiality: 'high',
+    description: 'The source presents a before/after change, while the narrative attributes it to one intervention.',
+    rationale: 'The current evidence does not isolate the intervention from other changes in the period.',
+    evidencePassageIds: [],
+    searchIds: [],
+    recommendedChecks: ['Look for a control group or suitable counterfactual.', 'Check other changes during the same period.'],
+    actor: { kind: 'agent', id: 'reasoning-reviewer', name: 'Reasoning Reviewer' },
+    assessedAt: '2026-11-29T12:06:00Z',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+  assert.equal(ledger.assessments[0].verdict, 'supported');
+});
+
+test('blocks completion when a required argument review is missing or still partial', () => {
+  const missing = baseLedger();
+  missing.claimRecords[0].reasoningReviewRequired = true;
+  const missingResult = validateAuditLedger(missing);
+  assert.ok(missingResult.issues.some((item) => item.code === 'reasoning_review_missing'));
+
+  const partial = baseLedger();
+  partial.claimRecords[0].reasoningReviewRequired = true;
+  partial.argumentAnalyses = [{
+    id: 'argument-partial',
+    claimId: 'claim-1',
+    groundsPassageIds: [],
+    warrant: null,
+    backingPassageIds: [],
+    qualifier: null,
+    rebuttals: [],
+    alternativeExplanations: [],
+    assumptionIds: [],
+    completeness: 'partial',
+    limitations: ['The inference between the evidence and conclusion has not been established.'],
+    actor: { kind: 'agent', id: 'argument-reviewer', name: 'Argument Reviewer' },
+    assessedAt: '2026-11-29T12:05:00Z',
+  }];
+  const partialResult = validateAuditLedger(partial);
+  assert.ok(partialResult.issues.some((item) => item.code === 'reasoning_review_incomplete'));
+});
+
+test('rejects argument grounds that do not resolve to inspected evidence linked to the Claim', () => {
+  const ledger = baseLedger();
+  ledger.argumentAnalyses = [{
+    id: 'argument-invalid',
+    claimId: 'claim-1',
+    groundsPassageIds: ['missing-passage'],
+    warrant: 'The evidence supports the inference.',
+    backingPassageIds: [],
+    qualifier: null,
+    rebuttals: [],
+    alternativeExplanations: [],
+    assumptionIds: [],
+    completeness: 'complete',
+    limitations: [],
+    actor: { kind: 'agent', id: 'argument-reviewer', name: 'Argument Reviewer' },
+    assessedAt: '2026-11-29T12:05:00Z',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((item) => item.code === 'argument_analysis_unknown_passage'));
+});
+
+test('allows the Challenger to target a reasoning issue and requires issue-linked counter-searches', () => {
+  const ledger = baseLedger();
+  ledger.argumentAnalyses = [{
+    id: 'argument-1',
+    claimId: 'claim-1',
+    groundsPassageIds: ['passage-1'],
+    warrant: 'The figures can be compared because they use the same basis.',
+    backingPassageIds: [],
+    qualifier: null,
+    rebuttals: [],
+    alternativeExplanations: [],
+    assumptionIds: [],
+    completeness: 'complete',
+    limitations: [],
+    actor: { kind: 'agent', id: 'argument-reviewer', name: 'Argument Reviewer' },
+    assessedAt: '2026-11-29T12:05:00Z',
+  }];
+  ledger.reasoningIssues = [{
+    id: 'reasoning-1',
+    claimId: 'claim-1',
+    argumentAnalysisId: 'argument-1',
+    family: 'inferential',
+    kind: 'false_cause',
+    status: 'substantiated',
+    materiality: 'high',
+    description: 'The cited before/after comparison does not isolate the asserted cause.',
+    rationale: 'No counterfactual or control group is presented.',
+    evidencePassageIds: ['passage-1'],
+    searchIds: ['search-counter-1'],
+    recommendedChecks: [],
+    actor: { kind: 'agent', id: 'reasoning-reviewer', name: 'Reasoning Reviewer' },
+    assessedAt: '2026-11-29T12:06:00Z',
+  }];
+  ledger.searches[0].reasoningIssueIds = ['reasoning-1'];
+  const target = { kind: 'reasoning_issue' as const, id: 'reasoning-1' };
+  const samplingKey = 'test-seed:audit-1';
+  ledger.challengeSelection = {
+    trigger: 'random_sample',
+    sampleRate: 1,
+    maxRandomTargets: 3,
+    samplingKey,
+    policyVersion: 'challenger-sampling-v1',
+    decidedAt: '2026-11-29T12:07:00Z',
+    decisions: [{ target, selected: true, sampleValue: computeChallengeSampleValue(samplingKey, target) }],
+    reason: 'The reasoning issue was selected for adversarial review.',
+  };
+  ledger.challenges = [{
+    id: 'challenge-reasoning-1',
+    target,
+    trigger: 'random_sample',
+    status: 'completed',
+    questions: [],
+    counterSearchIds: ['search-counter-1'],
+    evidencePassageIds: ['passage-1'],
+    outcome: 'withstood',
+    rationale: 'The counter-review did not overturn the reasoning finding.',
+    limitations: [],
+    actor: { kind: 'agent', id: 'challenger', name: 'Fact Check Challenger' },
+    promptVersion: 'challenger-v1',
+    createdAt: '2026-11-29T12:07:00Z',
+    completedAt: '2026-11-29T12:10:00Z',
+  }];
+  const valid = validateAuditLedger(ledger);
+  assert.equal(valid.valid, true, JSON.stringify(valid.issues));
+
+  ledger.searches[0].reasoningIssueIds = [];
+  const unlinked = validateAuditLedger(ledger);
+  assert.ok(unlinked.issues.some((item) => item.code === 'challenge_search_missing'));
+});
+
+
+test('rejects reasoning issue types assigned to the wrong family', () => {
+  const ledger = baseLedger();
+  ledger.argumentAnalyses = [{
+    id: 'argument-1',
+    claimId: 'claim-1',
+    groundsPassageIds: ['passage-1'],
+    warrant: 'The source data uses a consistent reporting basis.',
+    backingPassageIds: [],
+    qualifier: null,
+    rebuttals: [],
+    alternativeExplanations: [],
+    assumptionIds: [],
+    completeness: 'complete',
+    limitations: [],
+    actor: { kind: 'agent', id: 'argument-reviewer', name: 'Argument Reviewer' },
+    assessedAt: '2026-11-29T12:05:00Z',
+  }];
+  ledger.reasoningIssues = [{
+    id: 'reasoning-wrong-family',
+    claimId: 'claim-1',
+    argumentAnalysisId: 'argument-1',
+    family: 'structural',
+    kind: 'false_cause',
+    status: 'suspected',
+    materiality: 'high',
+    description: 'The report infers causation from a before/after comparison.',
+    rationale: 'The evidence does not rule out other changes during the same period.',
+    evidencePassageIds: [],
+    searchIds: [],
+    recommendedChecks: ['Look for a suitable control group.'],
+    actor: { kind: 'agent', id: 'reasoning-reviewer', name: 'Reasoning Reviewer' },
+    assessedAt: '2026-11-29T12:06:00Z',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((item) =>
+    item.code === 'reasoning_issue_invalid' && item.path === 'reasoningIssues.family'));
+});

@@ -162,6 +162,39 @@ Use deterministic code for CAGR, growth rates, percentage versus percentage-poin
 
 For empirical research, inspect study design, sample selection, measurement, statistical method, confounders, uncertainty intervals, missing data, external validity and replication. Flag correlation presented as causation, small or selected samples generalized to a population, and conclusions broader than the design supports.
 
+### 9a. Reconstruct the argument and audit reasoning
+
+Do not stop after matching passages to Claims. For material Claims, reconstruct the inference that is supposed to connect the evidence to the conclusion. Use a compact Toulmin model:
+
+- **Claim**: the exact proposition being checked (already stored as the atomic Claim).
+- **Grounds**: the inspected passages or data offered in support.
+- **Warrant**: why those grounds justify this conclusion.
+- **Backing**: evidence or established method supporting the warrant itself.
+- **Qualifier**: the actual scope, time, probability and conditions of the conclusion.
+- **Rebuttal**: exceptions, counterexamples and other explanations that could defeat or narrow it.
+
+Store the reconstruction as `ClaimArgumentAnalysis`, linked to the Claim, evidence passages and existing `AuditAssumption` records. Revisit it after evidence collection; append a new analysis and point to the superseded analysis rather than silently overwriting it.
+
+Run this review for critical/high-priority Claims and especially causal, statistical, scientific, financial, comparative, regulatory and forecast Claims. A simple directly reported fact may be marked `not_applicable`; do not invent a warrant to satisfy a template. If a review is required for a Claim, set `ClaimAuditRecord.reasoningReviewRequired`; the completed-audit validator requires its latest argument analysis to be `complete` or `not_applicable`.
+
+Record reasoning problems as separate `ReasoningIssue` entries. Use the issue type as a search/review hint, not as a label to paste onto a sentence. Explain the exact premise, inference or evidence-selection step that fails, why it matters, and what check could resolve it.
+
+| Family | Look for | Follow-up checks |
+|---|---|---|
+| Conceptual | Equivocation; straw man; key term changes meaning | Compare the original wording, definitions and scope across premises and conclusion |
+| Inferential | Hasty generalization; circular reasoning; false cause; weak analogy; unsupported warrant | Check sample size/selection, causal mechanism, confounders, reverse causality, comparison basis and independent support for the warrant |
+| Structural | Slippery slope; false dilemma; missing premise; overstated qualifier; omitted rebuttal | Test each causal link, enumerate plausible alternatives, identify unstated premises and inspect omitted exceptions |
+| Appeal | Appeal to authority, emotion or person | Check relevant expertise, source proximity, conflict of interest and whether rhetoric is replacing evidence |
+| Evidence selection | Confirmation bias, cherry-picking, survivorship bias, availability and anchoring patterns | Search for disconfirming cases, failed cases, base rates and evidence outside the initially selected sample |
+
+A suspected issue must include concrete recommended checks. Promote it to `substantiated` only when the identified weakness is actually present; use `dismissed` when the proposed flaw does not apply, and `addressed` when the argument has been repaired or properly qualified. Keep the source passages and completed searches attached to the issue.
+
+Do not infer a person's mental state from a document. Cognitive-bias labels describe an observable pattern in how evidence was selected or interpreted, not a psychological diagnosis. Do not label ordinary uncertainty, a reasonable expert citation, analogy or emotional context as a fallacy by itself.
+
+A reasoning issue does **not** automatically make the factual Claim false. The underlying fact may be true while the document's argument fails to establish it. Reflect the impact in the assessment rationale, limitations, qualifier or misleading/partially-supported verdict only when warranted by the evidence.
+
+Run this review twice where it materially helps: first after Claim extraction to identify hidden premises and direct research; again after evidence collection to test whether the grounds and warrant hold. Keep it focused on load-bearing Claims rather than running a catalogue of fallacy names against every sentence.
+
 ### 10. Assign a verdict
 
 Use the domain contract from `@saga/agent-fact-check`:
@@ -212,7 +245,7 @@ The Challenger attempts to falsify important assertions, assumptions and trusted
 
 - Run it when the user explicitly requests a challenge, grilling, stress test, red team, counterargument or falsification.
 - Otherwise use stable pseudo-random sampling. Default to 10% of eligible targets and at most three targets per audit; the host may configure the rate and limit. Record the seed/key, sample rate, per-target sample value, decision time and trigger in the Ledger so the choice is reproducible. A rate of zero disables random activation but does not suppress an explicit user request.
-- Use `collectChallengeCandidates()` to derive eligible targets: Trust Sources actually used by the current audit, active assumptions/axioms, expert-attributed assertions, absolute or certainty-heavy Claims, important causal Claims and material RelationAssertions. The host may add explicit targets named by the user. Do not challenge every incidental entity or every sentence.
+- Use `collectChallengeCandidates()` to derive eligible targets: Trust Sources actually used by the current audit, active assumptions/axioms, expert-attributed assertions, absolute or certainty-heavy Claims, important causal Claims, material RelationAssertions and medium/high-materiality reasoning issues still marked `suspected` or `substantiated`. The host may add explicit targets named by the user. Do not challenge every incidental entity or every sentence.
 - An explicit user request selects all supplied eligible targets. Random activation selects only the sampled subset. An explicit opt-out is recorded as `disabled_by_user`, while a random pass with no hits is `not_selected`. Do not silently turn either into a completed challenge.
 
 ### Independent challenge work
@@ -270,7 +303,7 @@ Before finalizing, check that:
 - conclusions do not exceed the evidence or study design;
 - all quotations and links can be traced to the source.
 
-Report claim-level findings with original quote, location, verdict, concise rationale, supporting and contradicting evidence, source quality/independence, numeric or method checks, limitations and suggested correction. Summarize coverage counts, not a document-wide truth percentage. Make extraction gaps and unverified claims visible.
+Report claim-level findings with original quote, location, verdict, concise rationale, argument reconstruction (grounds, warrant, backing, qualifier and rebuttals), separate reasoning issues, supporting and contradicting evidence, source quality/independence, numeric or method checks, limitations and suggested correction. Summarize coverage counts, not a document-wide truth percentage. Make extraction gaps and unverified claims visible.
 
 ## Hardware and model runtime capability
 
@@ -310,6 +343,6 @@ Read only the relevant reference when needed:
 
 ## Package boundary
 
-Use `@saga/agent-fact-check` for shared Claim, Evidence, CitationCheck, NumericCheck, VerificationAssessment and coverage contracts, plus deterministic numeric and source-dependency helpers. Build an `AuditLedger` and run `validateAuditLedger` before presenting an audit as complete. A validation failure keeps the audit partial and must be surfaced with its issue codes; do not let the Agent waive structural failures. For regression testing, compare Agent observations against human-authored cases with `evaluateFactCheckCases`; never tune against the same generated outputs used as the gold dataset.
+Use `@saga/agent-fact-check` for shared Claim, Evidence, CitationCheck, NumericCheck, VerificationAssessment, `ClaimArgumentAnalysis`, `ReasoningIssue` and coverage contracts, plus deterministic numeric and source-dependency helpers. Build an `AuditLedger` and run `validateAuditLedger` before presenting an audit as complete. A validation failure keeps the audit partial and must be surfaced with its issue codes; do not let the Agent waive structural failures. For regression testing, compare Agent observations against human-authored cases with `evaluateFactCheckCases`; never tune against the same generated outputs used as the gold dataset.
 
 The host application remains responsible for parsing, OCR, extraction models, search and fetch tools, domain APIs, orchestration, retries, local directory selection, operating-system permissions, explicit human approval, review UI and audit retention. The single `@saga/agent-fact-check` package includes optional-use SQLite storage, a local Trust Sources library, Challenger contracts/helpers and Copilot Worker adapters in separate modules. Keep provider-specific imports out of the domain modules; use the Copilot adapter only when the host runs Copilot sessions.

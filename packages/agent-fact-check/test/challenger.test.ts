@@ -158,3 +158,30 @@ test('derives challenge targets only from material claims, active assumptions, c
   assert.equal(keys.includes('claim:claim-low'), false);
   assert.equal(keys.includes('assumption:axiom-rejected'), false);
 });
+
+
+test('adds material suspected or substantiated reasoning issues to Challenger candidates', () => {
+  const candidates = collectChallengeCandidates({
+    claims: [],
+    sources: [],
+    passages: [],
+    evidenceLinks: [],
+    reasoningIssues: [{
+      id: 'reasoning-causal-1',
+      claimId: 'claim-1',
+      argumentAnalysisId: 'argument-1',
+      family: 'inferential',
+      kind: 'false_cause',
+      status: 'suspected',
+      materiality: 'high',
+      description: 'A before/after comparison is presented as causal proof.',
+      rationale: 'Other changes during the period have not been ruled out.',
+      evidencePassageIds: [],
+      searchIds: [],
+      recommendedChecks: ['Look for a control group.', 'Check alternative explanations.'],
+      actor: { kind: 'agent', id: 'reviewer', name: 'Reasoning Reviewer' },
+      assessedAt: '2026-11-29T12:00:00Z',
+    }],
+  });
+  assert.ok(candidates.some((target) => target.kind === 'reasoning_issue' && target.id === 'reasoning-causal-1'));
+});

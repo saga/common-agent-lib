@@ -52,9 +52,11 @@ flowchart TD
   G --> H
   H --> I["来源质量、时效性与依赖关系分析"]
   I --> J["Claim-Evidence 逐项匹配"]
-  J --> K["数字计算 / 研究方法审查"]
-  K --> L["独立复核与缺口检查"]
-  L --> M["Claim 结果和文档核查报告"]
+  J --> K["Toulmin 论证结构分析"]
+  K --> L["思维谬误与证据选择审计"]
+  L --> M["数字计算 / 研究方法审查"]
+  M --> N["独立复核与缺口检查"]
+  N --> O["Claim 结果和文档核查报告"]
 ~~~
 
 ### 4.1 文档解析
@@ -103,7 +105,21 @@ flowchart TD
 
 数字检查包括同比、环比、CAGR、百分比与百分点、分项加总、占比、加权平均、汇率、币种、单位、通胀调整、样本量、分母、时间窗口和表格/正文一致性。计算前必须明确单位、区间、分母和定义；口径不明时不猜测。
 
-### 4.8 研究方法审查
+### 4.8 论证结构与思维谬误审查
+
+证据匹配之后，还要检查证据是否真的能推出 Claim。对承重 Claim 使用 Toulmin 结构记录 Grounds、Warrant、Backing、Qualifier 和 Rebuttal；隐含前提引用现有 AuditAssumption，不另建一套假设库。初次分析用于生成研究任务，取得证据后再修订。
+
+审计覆盖五类常见问题：
+
+- 概念：偷换概念、歪曲原观点（稻草人）。
+- 推理：以偏概全、循环论证、强加因果、类比不当、没有证据支撑的 Warrant。
+- 结构：虚假二分、滑坡、遗漏前提、夸大结论范围、忽略反例。
+- 诉诸：用权威、情绪或人身攻击代替本应提供的证据。
+- 证据选择：确认偏差、Cherry Picking、幸存者偏差、可得性和锚定模式。
+
+问题状态采用 suspected / substantiated / dismissed / addressed。疑似问题必须带有可执行的后续检查。不能只匹配一个谬误名称就判定成立，也不能从文本推断作者的心理状态。逻辑问题与事实 Verdict 分开：推理不成立不等于底层事实为假。
+
+### 4.9 研究方法审查
 
 检查研究设计、样本代表性、测量定义、统计方法、混杂变量、因果识别和外推边界。重点识别相关性写成因果、小样本推广到全行业、自选样本调查当作总体统计。该分析是有依据的专业审查，不是确定性事实判断；高影响结论应保留人工复核。
 
@@ -116,6 +132,7 @@ flowchart TD
 - Document、Claim、EvidenceSource、EvidencePassage、Citation、Verification 领域契约。
 - Claim-Evidence 关系、核查状态、核查模式和来源类型。
 - Evidence coverage 汇总。
+- Toulmin-style Claim Argument Analysis、reasoning issue 和确定性 Ledger validation。
 - 确定性数值计算、显式容差比较和来源依赖分析。
 - 无外部服务依赖的纯函数与测试。
 
@@ -137,6 +154,8 @@ flowchart TD
 erDiagram
   DOCUMENT ||--o{ CLAIM : contains
   CLAIM ||--o{ CLAIM_EVIDENCE : evaluated_against
+  CLAIM ||--o{ ARGUMENT_ANALYSIS : reconstructs
+  ARGUMENT_ANALYSIS ||--o{ REASONING_ISSUE : audits
   EVIDENCE_SOURCE ||--o{ EVIDENCE_PASSAGE : contains
   EVIDENCE_PASSAGE ||--o{ CLAIM_EVIDENCE : relates
   CLAIM ||--o{ VERIFICATION : assessed_as
@@ -144,11 +163,11 @@ erDiagram
   EVIDENCE_SOURCE ||--o{ SOURCE_DEPENDENCY : derives
 ~~~
 
-Document 是载体；Claim 是核查单元；EvidenceSource 是来源实体；EvidencePassage 是来源中的具体证据；ClaimEvidence 表示证据关系；Verification 是不可覆盖的核查历史结果。同一来源可以支持多个 Claim。来源版本变化时应保存新版本或快照，不能静默覆盖历史依据。
+Document 是载体；Claim 是核查单元；ArgumentAnalysis 重建证据到结论的推理过程；ReasoningIssue 记录潜在或已确认的推理缺陷；EvidenceSource 是来源实体；EvidencePassage 是来源中的具体证据；ClaimEvidence 表示证据关系；Verification 是不可覆盖的核查历史结果。同一来源可以支持多个 Claim。来源版本变化时应保存新版本或快照，不能静默覆盖历史依据。
 
 ## 7. 报告与交互
 
-报告提供文档摘要、Claim 清单、Claim 详情、引用问题、数字问题、研究方法问题、证据缺口和修改建议。每个 Claim 应能定位原文页码/段落，查看支持和反驳摘录、来源元数据、时间和限制。修改建议必须链接到支持该修改的证据。
+报告提供文档摘要、Claim 清单、Claim 详情、论证结构、思维谬误/证据选择问题、引用问题、数字问题、研究方法问题、证据缺口和修改建议。每个 Claim 应能定位原文页码/段落，查看支持和反驳摘录、来源元数据、时间和限制。修改建议必须链接到支持该修改的证据。
 
 不要用单一百分数表示整篇文档的真实性。覆盖率是流程指标，不是正确率。
 

@@ -6,6 +6,8 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 
 - Represent source documents, atomic claims, source records and exact evidence passages.
 - Link evidence to claims as supporting, contradicting, qualifying or irrelevant.
+- Reconstruct material Claim arguments with Toulmin-style grounds, warrant, backing, qualifiers, rebuttals and assumptions.
+- Record suspected/substantiated reasoning issues independently from factual verdicts; validate their evidence and search references.
 - Store assessments as versionable results with explicit historical/current checking mode.
 - Represent citation checks and deterministic numeric checks.
 - Validate document audit ledgers deterministically: source-to-Claim coverage, research state, citation checks, evidence locators and numeric provenance.
@@ -19,7 +21,7 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 
 `LocalTrustSourceLibrary` stores reviewed source bytes and `metadata.json` sidecars in a host-selected local working directory. Each source has a SHA-256 content hash and append-only human review history; each review explicitly records `reviewerKind: human`. `snapshot()` pins the exact approved review revision; `toEvidenceSource()` creates an ordinary evidence-source record with a `trustSourceRef`. When used, copy `readContent()` bytes into the audit store as a `source_capture` artifact, set `EvidenceSource.artifactId`, and add the matching snapshot to `AuditLedger.trustedSources`. The trust level is a human-assigned reliance label, not a Claim verdict or a way to bypass passage-level verification. See [the local working-directory guide](../../docs/fact-check-trust-sources.md).
 
-The Challenger uses `collectChallengeCandidates()` to identify certainty-heavy, expert-attributed, causal and high-priority Claims, material relations, active assumptions and Trust Sources actually used as evidence. `selectChallengeTargets()` applies explicit activation or reproducible random sampling (default 10%, max three random targets), and `challengeQuestionFrontier()` exposes prerequisite-aware rounds. Each selected target can be assigned a fresh `challenge` work item. The audit ledger records the selection, decision tree, counter-searches, evidence and challenge outcome. It never changes a Trust Source's human review automatically.
+The Challenger uses `collectChallengeCandidates()` to identify certainty-heavy, expert-attributed, causal and high-priority Claims, material relations, active assumptions, material suspected/substantiated reasoning issues and Trust Sources actually used as evidence. `selectChallengeTargets()` applies explicit activation or reproducible random sampling (default 10%, max three random targets), and `challengeQuestionFrontier()` exposes prerequisite-aware rounds. Each selected target can be assigned a fresh `challenge` work item. The audit ledger records the selection, decision tree, counter-searches, evidence and challenge outcome. It never changes a Trust Source's human review automatically.
 
 ## Entity and relation extraction
 
@@ -44,6 +46,8 @@ The validator requires all six credibility dimensions and a separate rating for 
 
 
 Use `validateAuditLedger` after the Agent has assembled a result and before rendering or persisting it as a completed audit. The validator checks structural traceability and workflow completeness; it does not decide whether a Claim is true.
+
+`AuditLedger.argumentAnalyses` stores append-only Toulmin-style reconstructions. Grounds and backing must resolve to inspected passages already linked to the same Claim; assumptions refer to the canonical `AuditAssumption` records. `ReasoningIssue` records a candidate or confirmed inference/evidence-selection problem with a separate status, materiality, rationale and next checks. It is not a factual verdict. The host can set `ClaimAuditRecord.reasoningReviewRequired` for material Claims; a completed audit then requires the latest analysis to be `complete` or explicitly `not_applicable`. Legacy ledgers remain valid when these optional fields are absent.
 
 Citation resolution, identity, access, integrity, locator and Claim support are separate fields. Optional `relationAssertions` preserve extracted graph edges with Claim/source provenance; `relationEvidenceLinks` attach inspected passages directly to individual relations. Use `relationAssertionsFromGraph()` to import the Python NetworkX JSON export. The validator rejects relation records that cannot be traced to a source Claim or inspected passage. Each extracted relation also needs its own research status and, when terminal, a separate relation verdict. Evidence passages must be linked directly to the relation; a completed document audit cannot leave relation checks open.
 

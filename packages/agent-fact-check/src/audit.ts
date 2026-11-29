@@ -66,6 +66,8 @@ export interface ClaimAuditRecord {
   statusReason?: string;
   counterEvidenceSearchRequired: boolean;
   counterEvidenceNotFeasibleReason?: string;
+  /** Set by the host for material Claims that require a completed argument review. */
+  reasoningReviewRequired?: boolean;
 }
 export type SearchIntent = 'support' | 'counter' | 'definition' | 'independent';
 export interface AuditSearchRecord {
@@ -80,6 +82,8 @@ export interface AuditSearchRecord {
   trustSourceIds?: string[];
   assumptionIds?: string[];
   resultNote?: string;
+  /** Reasoning issues investigated by this search. */
+  reasoningIssueIds?: string[];
 }
 export interface CitationAuditRecord {
   id: string;
@@ -165,6 +169,61 @@ export interface AuditAssumption {
   introducedBy?: string;
 }
 
+/** Toulmin-style reconstruction of how one Claim is meant to follow from its grounds. */
+export interface ClaimArgumentAnalysis {
+  id: string;
+  claimId: string;
+  /** Inspected passages offered as grounds for this Claim. */
+  groundsPassageIds: string[];
+  /** The inference connecting the grounds to the Claim; null means it could not be reconstructed. */
+  warrant: string | null;
+  /** Evidence supporting the warrant itself, not merely repeating the Claim. */
+  backingPassageIds: string[];
+  /** Scope / probability / time qualifiers carried by the argument. */
+  qualifier: string | null;
+  /** Material exceptions or rebuttals considered by the author or reviewer. */
+  rebuttals: string[];
+  /** Other plausible explanations, especially for causal and comparative Claims. */
+  alternativeExplanations: string[];
+  /** References to the canonical AuditAssumption records. */
+  assumptionIds: string[];
+  completeness: 'complete' | 'partial' | 'not_applicable';
+  limitations: string[];
+  actor: NonNullable<VerificationAssessment['actor']>;
+  assessedAt: string;
+  supersedesAnalysisId?: string;
+}
+
+export type ReasoningIssueFamily =
+  | 'conceptual' | 'inferential' | 'structural' | 'appeal' | 'evidence_selection';
+export type ReasoningIssueKind =
+  | 'equivocation' | 'straw_man'
+  | 'hasty_generalization' | 'circular_reasoning' | 'false_cause' | 'weak_analogy'
+  | 'slippery_slope' | 'false_dilemma' | 'missing_premise' | 'unsupported_warrant'
+  | 'overstated_qualifier' | 'omitted_rebuttal'
+  | 'appeal_to_authority' | 'appeal_to_emotion' | 'ad_hominem'
+  | 'confirmation_bias' | 'cherry_picking' | 'survivorship_bias'
+  | 'availability_heuristic' | 'anchoring' | 'other';
+
+/** A review finding, not a verdict that the underlying factual Claim is false. */
+export interface ReasoningIssue {
+  id: string;
+  claimId: string;
+  argumentAnalysisId: string;
+  family: ReasoningIssueFamily;
+  kind: ReasoningIssueKind;
+  status: 'suspected' | 'substantiated' | 'dismissed' | 'addressed';
+  materiality: 'low' | 'medium' | 'high';
+  description: string;
+  rationale: string;
+  evidencePassageIds: string[];
+  searchIds: string[];
+  recommendedChecks: string[];
+  actor: NonNullable<VerificationAssessment['actor']>;
+  assessedAt: string;
+  supersedesIssueId?: string;
+}
+
 export interface AuditLedger {
   schemaVersion: 1;
   auditId: string;
@@ -189,6 +248,10 @@ export interface AuditLedger {
   /** Exact approved trust-source metadata revisions used as evidence in this audit. */
   trustedSources?: TrustSourceSnapshot[];
   assumptions?: AuditAssumption[];
+  /** Toulmin-style Claim-to-conclusion reconstruction; revisions are append-only. */
+  argumentAnalyses?: ClaimArgumentAnalysis[];
+  /** Potential reasoning failures are tracked separately from factual verdicts. */
+  reasoningIssues?: ReasoningIssue[];
   challengeSelection?: ChallengerSelection;
   challenges?: ChallengeAssessment[];
   artifacts?: AuditArtifactReference[];
@@ -207,6 +270,13 @@ export type AuditIssueCode =
   | 'challenge_selection_invalid' | 'challenge_target_mismatch' | 'challenge_missing_assessment'
   | 'challenge_assessment_invalid' | 'challenge_search_missing' | 'challenge_evidence_missing'
   | 'completed_audit_has_open_challenges' | 'assumption_invalid'
+  | 'argument_analysis_unknown_claim' | 'argument_analysis_invalid'
+  | 'argument_analysis_unknown_passage' | 'argument_analysis_passage_not_linked'
+  | 'argument_analysis_unknown_assumption' | 'argument_analysis_invalid_supersedes'
+  | 'reasoning_issue_unknown_claim' | 'reasoning_issue_unknown_analysis'
+  | 'reasoning_issue_invalid' | 'reasoning_issue_unknown_passage'
+  | 'reasoning_issue_passage_not_linked' | 'reasoning_issue_unknown_search'
+  | 'reasoning_issue_search_not_linked' | 'reasoning_review_missing' | 'reasoning_review_incomplete'
   | 'missing_exclusion_reason' | 'unreadable_without_warning'
   | 'missing_claim_record' | 'duplicate_claim_record' | 'completed_without_assessment'
   | 'invalid_no_evidence_verdict' | 'missing_counter_search' | 'unknown_search_claim'
@@ -292,6 +362,8 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.credibilityRatings ?? [], 'credibilityRatings');
   unique(ledger.entityIdentityAssessments ?? [], 'entityIdentityAssessments');
   unique(ledger.assumptions ?? [], 'assumptions');
+  unique(ledger.argumentAnalyses ?? [], 'argumentAnalyses');
+  unique(ledger.reasoningIssues ?? [], 'reasoningIssues');
   unique(ledger.challenges ?? [], 'challenges');
 
   const artifactById = new Map((ledger.artifacts ?? []).map((x) => [x.id, x]));
@@ -348,6 +420,146 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     }
     for (const claimId of assumption.sourceClaimIds) {
       if (!claimIds.has(claimId)) issue('assumption_invalid', 'Assumption source reference must resolve to a Claim.', assumption.id, 'assumptions.sourceClaimIds');
+    }
+  }
+
+  const argumentAnalysisById = new Map<string, ClaimArgumentAnalysis>();
+  const latestArgumentAnalysisByClaim = new Map<string, ClaimArgumentAnalysis>();
+  for (const analysis of ledger.argumentAnalyses ?? []) {
+    argumentAnalysisById.set(analysis.id, analysis);
+    const current = latestArgumentAnalysisByClaim.get(analysis.claimId);
+    if (!current || Date.parse(analysis.assessedAt) >= Date.parse(current.assessedAt)) {
+      latestArgumentAnalysisByClaim.set(analysis.claimId, analysis);
+    }
+    if (!claimIds.has(analysis.claimId)) {
+      issue('argument_analysis_unknown_claim', 'Argument analysis refers to an unknown Claim.', analysis.id, 'argumentAnalyses.claimId');
+    }
+    if (!['complete', 'partial', 'not_applicable'].includes(analysis.completeness)
+      || !analysis.assessedAt.trim() || !Number.isFinite(Date.parse(analysis.assessedAt))
+      || !analysis.actor?.id?.trim() || !analysis.actor?.name?.trim()
+      || (analysis.actor.kind === 'model' && (!analysis.actor.provider || !analysis.actor.model))) {
+      issue('argument_analysis_invalid', 'Argument analysis requires a valid completeness state, timestamp and attributable assessor.', analysis.id, 'argumentAnalyses');
+    }
+    if (analysis.completeness === 'complete' && (!analysis.warrant?.trim() || analysis.groundsPassageIds.length === 0)) {
+      issue('argument_analysis_invalid', 'A complete argument reconstruction requires a warrant and at least one inspected ground.', analysis.id, 'argumentAnalyses');
+    }
+    for (const passageId of [...analysis.groundsPassageIds, ...analysis.backingPassageIds]) {
+      if (!passageById.has(passageId)) {
+        issue('argument_analysis_unknown_passage', 'Argument analysis refers to an unknown inspected passage.', passageId, 'argumentAnalyses');
+      } else if (!ledger.evidenceLinks.some((link) => link.claimId === analysis.claimId
+        && link.evidencePassageId === passageId && link.relation !== 'irrelevant')) {
+        issue('argument_analysis_passage_not_linked', 'Argument grounds and backing must be linked to the same Claim in the Evidence Ledger.', analysis.id, 'argumentAnalyses');
+      }
+    }
+    for (const assumptionId of analysis.assumptionIds) {
+      const assumption = (ledger.assumptions ?? []).find((item) => item.id === assumptionId);
+      if (!assumption || !assumption.sourceClaimIds.includes(analysis.claimId)) {
+        issue('argument_analysis_unknown_assumption', 'Argument analysis must reference an existing assumption associated with the same Claim.', assumptionId, 'argumentAnalyses.assumptionIds');
+      }
+    }
+  }
+  for (const analysis of ledger.argumentAnalyses ?? []) {
+    if (analysis.supersedesAnalysisId) {
+      const prior = argumentAnalysisById.get(analysis.supersedesAnalysisId);
+      if (!prior || prior.claimId !== analysis.claimId || prior.id === analysis.id) {
+        issue('argument_analysis_invalid_supersedes', 'A superseded argument analysis must refer to an earlier analysis of the same Claim.', analysis.id, 'argumentAnalyses.supersedesAnalysisId');
+      }
+    }
+  }
+
+  const reasoningIssueById = new Map((ledger.reasoningIssues ?? []).map((item) => [item.id, item]));
+  const reasoningFamilies = ['conceptual', 'inferential', 'structural', 'appeal', 'evidence_selection'];
+  const reasoningKinds = [
+    'equivocation', 'straw_man', 'hasty_generalization', 'circular_reasoning', 'false_cause', 'weak_analogy',
+    'slippery_slope', 'false_dilemma', 'missing_premise', 'unsupported_warrant', 'overstated_qualifier',
+    'omitted_rebuttal', 'appeal_to_authority', 'appeal_to_emotion', 'ad_hominem', 'confirmation_bias',
+    'cherry_picking', 'survivorship_bias', 'availability_heuristic', 'anchoring', 'other',
+  ];
+  const reasoningStatuses = ['suspected', 'substantiated', 'dismissed', 'addressed'];
+  const expectedReasoningFamily: Partial<Record<ReasoningIssueKind, ReasoningIssueFamily>> = {
+    equivocation: 'conceptual',
+    straw_man: 'conceptual',
+    hasty_generalization: 'inferential',
+    circular_reasoning: 'inferential',
+    false_cause: 'inferential',
+    weak_analogy: 'inferential',
+    missing_premise: 'inferential',
+    unsupported_warrant: 'inferential',
+    slippery_slope: 'structural',
+    false_dilemma: 'structural',
+    overstated_qualifier: 'structural',
+    omitted_rebuttal: 'structural',
+    appeal_to_authority: 'appeal',
+    appeal_to_emotion: 'appeal',
+    ad_hominem: 'appeal',
+    confirmation_bias: 'evidence_selection',
+    cherry_picking: 'evidence_selection',
+    survivorship_bias: 'evidence_selection',
+    availability_heuristic: 'evidence_selection',
+    anchoring: 'evidence_selection',
+  };
+  for (const finding of ledger.reasoningIssues ?? []) {
+    const analysis = argumentAnalysisById.get(finding.argumentAnalysisId);
+    if (!claimIds.has(finding.claimId)) {
+      issue('reasoning_issue_unknown_claim', 'Reasoning issue refers to an unknown Claim.', finding.id, 'reasoningIssues.claimId');
+    }
+    if (!analysis || analysis.claimId !== finding.claimId) {
+      issue('reasoning_issue_unknown_analysis', 'Reasoning issue must refer to an argument analysis of the same Claim.', finding.id, 'reasoningIssues.argumentAnalysisId');
+    }
+    if (!reasoningFamilies.includes(finding.family) || !reasoningKinds.includes(finding.kind)
+      || !reasoningStatuses.includes(finding.status)
+      || !['low', 'medium', 'high'].includes(finding.materiality)
+      || !finding.description.trim() || !finding.rationale.trim()
+      || !finding.assessedAt.trim() || !Number.isFinite(Date.parse(finding.assessedAt))
+      || !finding.actor?.id?.trim() || !finding.actor?.name?.trim()
+      || (finding.actor.kind === 'model' && (!finding.actor.provider || !finding.actor.model))) {
+      issue('reasoning_issue_invalid', 'Reasoning issue requires a valid type, status, materiality, rationale, timestamp and assessor.', finding.id, 'reasoningIssues');
+    }
+    const expectedFamily = expectedReasoningFamily[finding.kind];
+    if (expectedFamily && finding.family !== expectedFamily) {
+      issue('reasoning_issue_invalid', 'Reasoning issue family does not match its canonical issue type.', finding.id, 'reasoningIssues.family');
+    }
+    if (finding.status === 'suspected' && finding.recommendedChecks.length === 0) {
+      issue('reasoning_issue_invalid', 'A suspected reasoning issue must identify concrete checks that could confirm or dismiss it.', finding.id, 'reasoningIssues.recommendedChecks');
+    }
+    for (const passageId of finding.evidencePassageIds) {
+      if (!passageById.has(passageId)) {
+        issue('reasoning_issue_unknown_passage', 'Reasoning issue refers to an unknown inspected passage.', passageId, 'reasoningIssues.evidencePassageIds');
+      } else if (!ledger.evidenceLinks.some((link) => link.claimId === finding.claimId
+        && link.evidencePassageId === passageId && link.relation !== 'irrelevant')) {
+        issue('reasoning_issue_passage_not_linked', 'Reasoning issue evidence must be linked to the same Claim.', finding.id, 'reasoningIssues.evidencePassageIds');
+      }
+    }
+    for (const searchId of finding.searchIds) {
+      const search = ledger.searches.find((item) => item.id === searchId);
+      if (!search || search.status !== 'completed') {
+        issue('reasoning_issue_unknown_search', 'Reasoning issue may reference only a completed search record.', finding.id, 'reasoningIssues.searchIds');
+      } else if (!search.claimIds.includes(finding.claimId) || !search.reasoningIssueIds?.includes(finding.id)) {
+        issue('reasoning_issue_search_not_linked', 'Search must link back to both the Claim and this reasoning issue.', finding.id, 'reasoningIssues.searchIds');
+      }
+    }
+    if (finding.supersedesIssueId) {
+      const prior = reasoningIssueById.get(finding.supersedesIssueId);
+      if (!prior || prior.claimId !== finding.claimId || prior.id === finding.id) {
+        issue('reasoning_issue_invalid', 'A superseded reasoning issue must refer to an earlier issue for the same Claim.', finding.id, 'reasoningIssues.supersedesIssueId');
+      }
+    }
+  }
+  for (const search of ledger.searches) {
+    for (const issueId of search.reasoningIssueIds ?? []) {
+      const finding = reasoningIssueById.get(issueId);
+      if (!finding || !search.claimIds.includes(finding.claimId) || !finding.searchIds.includes(search.id)) {
+        issue('reasoning_issue_search_not_linked', 'Search-to-reasoning-issue references must be bidirectional and include the owning Claim.', search.id, 'searches.reasoningIssueIds');
+      }
+    }
+  }
+  for (const record of ledger.claimRecords) {
+    if (ledger.status !== 'completed' || record.reasoningReviewRequired !== true) continue;
+    const analysis = latestArgumentAnalysisByClaim.get(record.claimId);
+    if (!analysis) {
+      issue('reasoning_review_missing', 'This Claim requires an argument review before the audit can be completed.', record.claimId, 'claimRecords.reasoningReviewRequired');
+    } else if (!['complete', 'not_applicable'].includes(analysis.completeness)) {
+      issue('reasoning_review_incomplete', 'Required argument review is still partial; complete it or explicitly mark the argument not applicable.', record.claimId, 'argumentAnalyses.completeness');
     }
   }
 
@@ -831,6 +1043,11 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       && !(ledger.assumptions ?? []).some((x) => x.id === challenge.target.id && x.status === 'active')) {
       issue('challenge_target_mismatch', 'Challenge refers to an unknown or inactive assumption.', challenge.id, 'challenges.target');
     }
+    if (challenge.target.kind === 'reasoning_issue'
+      && !(ledger.reasoningIssues ?? []).some((x) => x.id === challenge.target.id
+        && ['suspected', 'substantiated'].includes(x.status))) {
+      issue('challenge_target_mismatch', 'Challenge refers to an unknown, dismissed or addressed reasoning issue.', challenge.id, 'challenges.target');
+    }
     for (const graphIssue of validateChallengeQuestionTree(challenge.questions)) {
       issue('challenge_assessment_invalid', graphIssue, challenge.id, 'challenges.questions');
     }
@@ -854,6 +1071,9 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       }
       if (challenge.target.kind === 'assumption' && !search.assumptionIds?.includes(challenge.target.id)) {
         issue('challenge_search_missing', 'Counter search must be linked to the challenged assumption.', challenge.id, 'challenges.counterSearchIds');
+      }
+      if (challenge.target.kind === 'reasoning_issue' && !search.reasoningIssueIds?.includes(challenge.target.id)) {
+        issue('challenge_search_missing', 'Counter search must be linked to the challenged reasoning issue.', challenge.id, 'challenges.counterSearchIds');
       }
     }
     if (!challenge.actor.id.trim() || !challenge.actor.name.trim()

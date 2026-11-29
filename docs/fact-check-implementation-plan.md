@@ -8,6 +8,8 @@
 - [ADR 0017：采用 Anthropic Cookbook 的实体关系抽取流程](adr/0017-fact-check-entity-relation-extraction.md)。
 - [ADR 0018：来源溯源、可信度评级与隔离 Sub-agent](adr/0018-fact-check-provenance-credibility-and-workers.md)。
 - [ADR 0019：单一 Fact Check package、持久化、关系级核查与跨文档一致性](adr/0019-fact-check-persistence-relations-and-consistency.md)。
+- [ADR 0020：Human-reviewed Trust Sources 与条件式 Challenger](adr/0020-fact-check-trust-sources-and-challenger.md)。
+- [ADR 0021：Toulmin 论证分析与思维谬误审计](adr/0021-fact-check-argument-analysis-and-reasoning-audit.md)。
 - [可信度评级规则 v1.0](fact-check-credibility-rubric.md)。
 - 图抽取采用 Python + Pydantic + NetworkX + JSON；审计账本由同一 npm package 内的 SQLite adapter 持久化，不引入 Neo4j。
 - Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。
@@ -123,6 +125,18 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [ ] 需要多主机并发写入或共享服务时，新增 PostgreSQL Repository adapter；不改变领域契约。
 - [x] JSON 继续作为可移植快照、Gold Set 和交换格式。
 
+### P6 — Argument Analysis 与 Reasoning Audit
+
+- [x] 增加 Toulmin-style `ClaimArgumentAnalysis`：grounds、warrant、backing、qualifier、rebuttals、alternative explanations 和 canonical assumption references。
+- [x] 增加独立 `ReasoningIssue`：概念、推理、结构、诉诸和证据选择五类；疑似问题必须提供可执行检查项。
+- [x] Audit Ledger Validator 检查 Claim、analysis、Evidence Passage、assumption 和 search 的引用关系；关键 Claim 可通过 `reasoningReviewRequired` 要求完成论证审查。
+- [x] Challenger 可以直接挑战中高影响、尚未消除的 reasoning issues，counter-search 必须回链到对应 issue 和 Claim。
+- [x] Worker contract 增加 `argument_analyze` work kind 及 argument/reasoning 输入引用。
+- [x] Fact Check Skill 增加先分析论证、再研究、最后复核 Warrant 的工作方法；明确 reasoning issue 不等于事实为假。
+- [ ] 在宿主编排中，Claim extraction 后执行初步 Argument Analysis，用其生成 Evidence Research Plan；取得证据后更新分析并进入 Challenger 选择。
+- [ ] 增加带人工标注的推理错误/非错误案例，评估 false-positive rate、issue type accuracy 和 materiality calibration。
+- [ ] 将论证分析与 ReasoningIssue 在最终报告 UI 中呈现，并支持原始 Claim、Evidence、搜索和 Challenger 结果之间的跳转。
+
 ## 技术边界
 
 - Python：Pydantic、Anthropic SDK adapter、NetworkX、评估脚本和复杂文档解析适配。
@@ -137,4 +151,6 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - 不将模型抽取的 Entity / Relation 直接视为真实事实。
 - 不因抽取到同一组实体就判定关系正确。
 - 不以 relation endpoint 命中率替代 predicate / direction / evidence 的准确率。
+- 不把 fallacy taxonomy 做成独立大型本体；只保留能驱动核查任务的稳定类型。
+- 不将推理缺陷直接转换为“事实为假”，也不从文本诊断作者的心理状态。
 - 不在缺少实际需求时提前引入数据库或完整知识图谱平台。
