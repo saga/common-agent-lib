@@ -1,0 +1,16 @@
+{
+  "name": "@saga/agent-fact-check",
+  "version": "0.1.0",
+  "description": "Provider-neutral claim, evidence and verification contracts with deterministic fact-checking helpers.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": { "node": ">=22.13" }
+}
