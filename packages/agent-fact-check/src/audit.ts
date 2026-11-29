@@ -208,10 +208,12 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (record.status === 'no_relevant_evidence' && assessment?.verdict !== 'unverifiable') {
       issue('invalid_no_evidence_verdict', 'No relevant evidence must not be represented as contradicted or supported.', record.claimId, 'assessments.verdict');
     }
-    if (record.counterEvidenceSearchRequired && !record.counterEvidenceNotFeasibleReason?.trim()) {
+    const priority = ledger.claims.find((x) => x.id === record.claimId)?.priority;
+    if ((record.counterEvidenceSearchRequired || priority === 'critical' || priority === 'high')
+      && !record.counterEvidenceNotFeasibleReason?.trim()) {
       const searched = ledger.searches.some((x) => x.claimIds.includes(record.claimId) && x.intent === 'counter' && x.status === 'completed');
-      if (!searched && ['critical', 'high'].includes(ledger.claims.find((x) => x.id === record.claimId)?.priority ?? '')) {
-        issue('missing_counter_search', 'High-priority Claim requires a completed counter-evidence search or a reason it was infeasible.', record.claimId, 'searches');
+      if (!searched) {
+        issue('missing_counter_search', 'High-priority or explicitly flagged Claim requires a completed counter-evidence search or a reason it was infeasible.', record.claimId, 'searches');
       }
     }
   }
