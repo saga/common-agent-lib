@@ -92,7 +92,7 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 
 ### P4 — Provenance、Credibility 与隔离 Sub-agent
 
-- [x] 可信度评级契约：Claim、RelationAssertion、Entity Identity 三种目标分别评级。
+- [x] 可信度评级契约：Claim、RelationAssertion、Entity Identity 三种目标分别评级；完成态 Verdict 同样记录 assessor actor。
 - [x] Artifact reference：原始文档、规范化文本、parser source map、source capture、graph/extraction snapshots、worker outputs 和报告可保存为带 hash/version 的不可变 artifact；completed audit 必须引用 hash 匹配的原始文档 artifact。
 - [x] 六个维度：source quality、evidence directness、independence、consistency、temporal relevance、scope match。
 - [x] 定性等级与版本化 Rubric；明确不是事实为真的概率，不做无依据的加权平均。
