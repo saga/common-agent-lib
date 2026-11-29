@@ -127,7 +127,7 @@ export function evaluateFactCheckCases(
   const overall = evaluateGroup(cases, observationMap, failures);
   const categories: EvaluationReport['byCategory'] = {};
   for (const category of new Set(cases.map((x) => x.category))) {
-    categories[category] = evaluateGroup(cases.filter((x) => x.category === category), observationMap, failures);
+    categories[category] = evaluateGroup(cases.filter((x) => x.category === category), observationMap, []);
   }
   return { overall, byCategory: categories, failures };
 }
