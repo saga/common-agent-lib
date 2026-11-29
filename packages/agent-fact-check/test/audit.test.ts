@@ -99,12 +99,13 @@ function baseLedger(): AuditLedger {
     citations: [],
     numericChecks: [{
       id: 'numeric-1', claimId: 'claim-1', name: 'Revenue growth',
-      reportedValue: 0.2, calculatedValue: 0.2, formula: '(120-100)/100',
+      operation: 'percentage_change',
+      reportedValue: 0.2, calculatedValue: 0.2, formula: '(current-previous)/previous',
       inputs: { previous: 100, current: 120 }, passed: true,
     }],
     credibilityRatings: [claimCredibilityRating],
     challengeSelection: {
-      trigger: 'not_selected', sampleRate: 0.1, maxRandomTargets: 3, samplingKey: 'test-seed:audit-1',
+      trigger: 'not_selected', sampleRate: 0, maxRandomTargets: 3, samplingKey: 'test-seed:audit-1',
       policyVersion: 'challenger-sampling-v1', decidedAt: '2026-11-29T12:00:00Z',
       decisions: [], reason: 'No challenge target was selected in this base fixture.',
     },
@@ -570,22 +571,11 @@ test('requires all six credibility dimensions', () => {
   assert.ok(result.issues.some((x) => x.code === 'credibility_missing_dimension' && x.path?.endsWith('.scopeMatch')));
 });
 
-test('requires separate credibility ratings for high-impact Claims, relations and ambiguous identities', () => {
+test('does not require credibility ratings to complete an otherwise traceable Claim audit', () => {
   const ledger = baseLedger();
   ledger.credibilityRatings = [];
-  ledger.relationAssertions = [{
-    id: 'relation-high-impact', subject: 'Example Corp', predicate: 'reported_revenue_growth', object: '20%',
-    sourceDocumentId: 'doc-1', chunkId: 'block-1', claimIds: ['claim-1'], sourceQuote: 'Revenue increased by 20%.',
-  }];
-  ledger.entityIdentityAssessments = [{
-    id: 'identity-ambiguous', canonicalName: 'Example Corp', entityType: 'organization',
-    aliases: ['Example'], sourceMentionRefs: ['doc-1:block-1:mention-1'], graphArtifactId: 'graph-snapshot',
-    status: 'ambiguous', rationale: 'The source does not establish whether both names refer to the same legal entity.',
-    actor: { kind: 'agent', id: 'entity-resolver', name: 'Entity Resolver' },
-    assessedAt: '2026-11-29T11:45:00Z', evidencePassageIds: ['passage-1'],
-  }];
   const result = validateAuditLedger(ledger);
-  assert.equal(result.issues.filter((x) => x.code === 'credibility_missing_rating').length, 3);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
 });
 
 test('accepts a comparative-decision audit input mode', () => {

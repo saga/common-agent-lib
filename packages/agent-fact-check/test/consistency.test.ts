@@ -112,3 +112,31 @@ test('detects reversed endpoints only for explicitly directional predicates', ()
   ]);
   assert.equal(symmetric.length, 0);
 });
+
+
+test('detects conflicting values only for explicitly single-valued predicates', () => {
+  const findings = compareCrossDocumentAssertions([
+    base('ceo-a', 'doc-1', {
+      predicate: 'has CEO',
+      object: 'Alice',
+      singleValued: true,
+      validFrom: '2026-01-01',
+      validTo: '2026-12-31',
+    }),
+    base('ceo-b', 'doc-2', {
+      predicate: 'has CEO',
+      object: 'Bob',
+      singleValued: true,
+      validFrom: '2026-01-01',
+      validTo: '2026-12-31',
+    }),
+  ]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].kind, 'categorical_conflict');
+
+  const multiValued = compareCrossDocumentAssertions([
+    base('member-a', 'doc-1', { predicate: 'has member', object: 'Alice' }),
+    base('member-b', 'doc-2', { predicate: 'has member', object: 'Bob' }),
+  ]);
+  assert.equal(multiValued.length, 0);
+});

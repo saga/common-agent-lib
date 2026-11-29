@@ -96,7 +96,7 @@ test('rejects cyclic challenge decision trees and incomplete human answers', () 
   assert.ok(validateChallengeQuestionTree(unanswered).includes('answered_question_missing_response:q1'));
 });
 
-test('derives challenge targets only from material claims, active assumptions, causal relations and used trust sources', () => {
+test('derives candidates from consequential Claims, linked assumptions and sources actually used', () => {
   const claim = (id: string, text: string, kind: 'technical' | 'causal' = 'technical', priority: 'normal' | 'high' = 'normal') => ({
     id,
     document: { documentId: 'doc-1', title: 'Test' },
@@ -123,6 +123,7 @@ test('derives challenge targets only from material claims, active assumptions, c
       claim('claim-causal', 'Configuration A causes the improvement.', 'causal'),
       claim('claim-low', 'The page contains a heading.'),
       claim('claim-expert', 'An expert says the system cannot fail.'),
+      claim('claim-high', 'The release is available worldwide.', 'technical', 'high'),
     ],
     relationAssertions: [{
       id: 'relation-cause', subject: 'A', predicate: 'causes', object: 'B',
@@ -144,14 +145,15 @@ test('derives challenge targets only from material claims, active assumptions, c
     }],
     passages: [{ id: 'passage-trusted', sourceId: 'trusted-source-record', text: 'Relevant regulation.' }],
     evidenceLinks: [{
-      claimId: 'claim-certainty', evidencePassageId: 'passage-trusted',
+      claimId: 'claim-causal', evidencePassageId: 'passage-trusted',
       relation: 'qualifies', rationale: 'Scope qualification.', directness: 'direct',
     }],
   });
   const keys = candidates.map((target) => target.kind + ':' + target.id);
-  assert.ok(keys.includes('claim:claim-certainty'));
+  assert.equal(keys.includes('claim:claim-certainty'), false);
   assert.ok(keys.includes('claim:claim-causal'));
-  assert.ok(keys.includes('claim:claim-expert'));
+  assert.equal(keys.includes('claim:claim-expert'), false);
+  assert.ok(keys.includes('claim:claim-high'));
   assert.ok(keys.includes('relation_assertion:relation-cause'));
   assert.ok(keys.includes('assumption:axiom-1'));
   assert.ok(keys.includes('trust_source:trusted-regulation'));
@@ -184,4 +186,16 @@ test('adds material suspected or substantiated reasoning issues to Challenger ca
     }],
   });
   assert.ok(candidates.some((target) => target.kind === 'reasoning_issue' && target.id === 'reasoning-causal-1'));
+});
+
+
+test('does not select random Challenger targets unless the host opts in', () => {
+  const result = selectChallengeTargets({
+    auditId: 'audit-default-off',
+    prompt: 'verify this report',
+    targets: [{ kind: 'claim', id: 'claim-1', label: 'A normal claim' }],
+  });
+  assert.equal(result.trigger, 'not_selected');
+  assert.equal(result.sampleRate, 0);
+  assert.equal(result.decisions.some((item) => item.selected), false);
 });

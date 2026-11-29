@@ -1,6 +1,6 @@
 """Prompts kept close to the Anthropic Knowledge Graph Cookbook."""
 
-EXTRACTION_PROMPT_VERSION = "anthropic-knowledge-graph-v1"
+EXTRACTION_PROMPT_VERSION = "anthropic-knowledge-graph-v2"
 
 EXTRACTION_PROMPT = """Extract a knowledge graph from the document below.
 
@@ -8,11 +8,18 @@ EXTRACTION_PROMPT = """Extract a knowledge graph from the document below.
 {text}
 </document>
 
+Material Claims supplied by the caller:
+{claim_context}
+
 Guidelines:
-- Extract only entities that are central to what this document is about — skip incidental mentions.
+- Extract only entities and relations needed to understand the supplied material Claims. Skip incidental mentions.
 - For each entity, write a one-sentence description grounded in this document. These descriptions are used later to disambiguate entities with similar names.
+- Use the available entity types precisely; identical names can refer to different entity types.
 - Predicates should be short verb phrases ("commanded", "launched from", "part of").
-- Every relation must connect two entities you extracted.
+- Every relation must connect two entities you extracted. Include source_type and target_type when an endpoint name could be ambiguous.
+- For each relation, provide source_quote as an exact, contiguous quotation from the document that expresses that relation. Never paraphrase or invent a quote.
+- Set claim_ids only to IDs from the supplied Claim list whose propositions this exact relation expresses. Do not copy all Claim IDs from the document or chunk.
+- If no supplied Claim is directly expressed by a relation, leave claim_ids empty. Do not invent a relation to make the graph look complete.
 """
 
 RESOLVE_PROMPT = """Below are {entity_type} entities extracted from several documents.

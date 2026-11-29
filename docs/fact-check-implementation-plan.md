@@ -10,6 +10,7 @@
 - [ADR 0019：单一 Fact Check package、持久化、关系级核查与跨文档一致性](adr/0019-fact-check-persistence-relations-and-consistency.md)。
 - [ADR 0020：Human-reviewed Trust Sources 与条件式 Challenger](adr/0020-fact-check-trust-sources-and-challenger.md)。
 - [ADR 0021：Toulmin 论证分析与思维谬误审计](adr/0021-fact-check-argument-analysis-and-reasoning-audit.md)。
+- [ADR 0022：风险驱动的 Fact Check 流程与确定性校验](adr/0022-fact-check-risk-based-workflow-and-validation.md)。
 - [可信度评级规则 v1.0](fact-check-credibility-rubric.md)。
 - 图抽取采用 Python + Pydantic + NetworkX + JSON；审计账本由同一 npm package 内的 SQLite adapter 持久化，不引入 Neo4j。
 - Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。
@@ -94,7 +95,7 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] Cross-document consistency：对已 canonicalize 的 Subject + Predicate 候选分组，确定性比较 polarity、数值、单位、时间、period、scope 和 source lineage。
 - [x] 将 corroboration、polarity/numeric conflict、temporal/scope difference、shared upstream source 和 incomplete context 区分为不同 finding；finding 只生成待复核项，不自动裁决真伪。
 - [x] ConsistencyReviewRun 保存源 Audit revision、Assertion snapshot、finding 和带 assessor 的 resolution；SQLite Repository 校验源 revision Hash 与文档归属。
-- [ ] 增加真实跨文档 Gold Set；覆盖语义相似但表述不同、实体消歧错误、谓词同义/反义、时间窗口、分母和币种换算。
+- [ ] 增加真实跨文档 Gold Set；覆盖语义相似但表述不同、实体消歧错误、单值 Predicate 的类别冲突、时间窗口、分母和币种换算。
 - [ ] 宿主负责向比较器提供稳定 canonical entity IDs、规范化 predicate、单位换算规则和来源上游 lineage；当前 comparator 不做语义推断或汇率换算。
 
 ### P4 — Provenance、Credibility 与隔离 Sub-agent
@@ -105,8 +106,8 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] 定性等级与版本化 Rubric；明确不是事实为真的概率，不做无依据的加权平均。
 - [x] 记录 assessor kind/id/name、provider/model/version、prompt/rule version、时间、理由、支持/反驳 passage 和已完成搜索记录。
 - [x] Entity identity resolution 单独记录，不把实体消歧成功误当成实体相关 Claim 为真。
-- [x] Audit Ledger Validator 校验评级目标、assessor、rubric、证据 passage 和搜索记录。
-- [x] 通用 Sub-agent Work Plan：按 document chunk、Claim、Relation、Entity 分配独立任务；冻结输入及 hash，默认不暴露 sibling outputs，不共享可变 context。
+- [x] Audit Ledger Validator 校验已提供评级的目标、assessor、rubric、证据 passage 和搜索记录；评级不是每个 Claim 的完成门槛。
+- [x] 通用 Sub-agent Work Plan：按 document chunk、Claim、Relation、Entity 分配独立任务；冻结输入及 hash，默认不暴露 sibling outputs，不共享可变 context。宿主可按章节/主题分组普通 Claim，只对风险高或存在争议的工作单独隔离。
 - [x] Worker execution provenance：worker、provider/model/prompt/skill/runtime、输入 hash、输出引用、时间和状态。
 - [x] Python 图节点 mention 和关系 edge 保存 document/chunk/content hash、Claim、source location/quote、extraction run、task、worker、model 与 prompt lineage；实体 surface form 通过代码匹配原文并保存 chunk-relative exact character spans。
 - [x] `@saga/agent-fact-check/src/workers/copilot.ts`：每个 WorkItem 创建全新 Copilot Session，校验输入 Hash，保存模型/Prompt/Runtime 身份和输出 Artifact 引用，完成后关闭 Session。
@@ -132,10 +133,27 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] Audit Ledger Validator 检查 Claim、analysis、Evidence Passage、assumption 和 search 的引用关系；关键 Claim 可通过 `reasoningReviewRequired` 要求完成论证审查。
 - [x] Challenger 可以直接挑战中高影响、尚未消除的 reasoning issues，counter-search 必须回链到对应 issue 和 Claim。
 - [x] Worker contract 增加 `argument_analyze` work kind 及 argument/reasoning 输入引用。
-- [x] Fact Check Skill 增加先分析论证、再研究、最后复核 Warrant 的工作方法；明确 reasoning issue 不等于事实为假。
-- [ ] 在宿主编排中，Claim extraction 后执行初步 Argument Analysis，用其生成 Evidence Research Plan；取得证据后更新分析并进入 Challenger 选择。
+- [x] Fact Check Skill 将最终论证分析放在证据检查之后；只检查承重推论，明确 reasoning issue 不等于事实为假。
+- [ ] 宿主在同一次 Claim Verification 中完成按需 Argument Analysis，不再对每个 Claim 执行前后两轮完整分析。
 - [ ] 增加带人工标注的推理错误/非错误案例，评估 false-positive rate、issue type accuracy 和 materiality calibration。
 - [ ] 将论证分析与 ReasoningIssue 在最终报告 UI 中呈现，并支持原始 Claim、Evidence、搜索和 Challenger 结果之间的跳转。
+
+### P7 — Correctness fixes and workflow reduction
+
+- [x] 修复 Trust Source Ledger 校验中的声明顺序错误，避免实际使用 Trust Source 时访问未初始化变量。
+- [x] 普通完成态不再强制每个 High/Critical Claim、Relation 和模糊实体都生成六维 CredibilityRating；评级仍可按需记录并校验。
+- [x] NumericCheck 增加白名单 operation；完成态 Validator 从 inputs 确定性重算 calculatedValue，再比较 reportedValue 和 tolerance。
+- [x] 完成态 Verdict 所使用的 Evidence Passage 必须有精确摘录和稳定定位；支持页码、章节、表格、图表、URL fragment、API path 等来源定位。
+- [x] Cross-document consistency 增加单值 Predicate 的类别冲突；只有双方明确标记 singleValued 才报告不同 object，避免把多值关系误报。
+- [x] Graph entity alias 按 Entity Type 命名空间，防止跨类型同名实体覆盖；歧义关系端点必须提供类型。
+- [x] Graph Relation 只关联模型明确给出的相关 Claim IDs，并校验来源原文摘录；不再把 Chunk 的所有 Claim IDs 复制到每条关系。
+- [x] Graph 只作为按需分支；只有关联 Material Claim 且有精确来源引用的关系才进入 Relation Verification。
+- [x] Fact Check Skill 收敛为五个默认阶段；Citation Retrieval 合并为一次检索工作，数字/方法/论证审查在 Claim Verification 内按需执行。
+- [x] Challenger 默认随机抽样关闭；显式请求或重大未解风险才启动，优先复用已有反证搜索。
+- [x] Worker 规则改为按章节/主题分组普通 Claim，只对高风险、争议和 Challenger 任务使用独立 Session。
+- [ ] GitHub Actions 完成 Node.js 24 TypeScript build/typecheck/test 与 Python graph pytest 验证。
+
+**验收原则：** 可选能力不成为普通 Claim 的硬性完成门槛；新增校验只约束真正用于 Verdict 的证据和实际执行的专项检查。数字结果由白名单运算重算，Graph 关系必须回到 Claim 和原文，来源质量评级不能代替证据支持判断。
 
 ## 技术边界
 

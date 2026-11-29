@@ -41,22 +41,18 @@ Claim 类型：historical_fact、statistical、financial、scientific、technica
 
 ~~~mermaid
 flowchart TD
-  A["输入文档 / URL"] --> B["解析正文、表格、图表、脚注、引用"]
-  B --> C["提取原子 Claim 并保留页码和原文"]
-  C --> D["分类、优先级与核查计划"]
-  D --> E["核查文内引用"]
-  D --> F["检索支持证据"]
-  D --> G["独立检索反面证据"]
-  E --> H["获取来源原文与证据摘录"]
-  F --> H
-  G --> H
-  H --> I["来源质量、时效性与依赖关系分析"]
-  I --> J["Claim-Evidence 逐项匹配"]
-  J --> K["Toulmin 论证结构分析"]
-  K --> L["思维谬误与证据选择审计"]
-  L --> M["数字计算 / 研究方法审查"]
-  M --> N["独立复核与缺口检查"]
-  N --> O["Claim 结果和文档核查报告"]
+  A["输入文档 / Claim / 比较问题"] --> B["1. 固定输入并提取原子 Claim"]
+  B --> C["2. 规划检索并获取引用、原始及反面证据"]
+  C --> D["3. 阅读来源、定位摘录、建立 Claim-Evidence 关系"]
+  D --> E["4. 综合核查与推理审查"]
+  E --> F["5. Verdict、Ledger 校验与报告"]
+  E -. "涉及数值" .-> G["确定性计算"]
+  E -. "科学 / 因果方法复杂" .-> H["方法审查"]
+  E -. "结论依赖复杂推理" .-> I["Toulmin / ReasoningIssue"]
+  B -. "关系影响 Claim" .-> J["可选 Entity Graph"]
+  C -. "人工审核资料" .-> K["可选 Trust Sources"]
+  E -. "重大未解风险 / 用户要求" .-> L["可选 Challenger"]
+  F -. "多文档比较" .-> M["可选 Cross-document Review"]
 ~~~
 
 ### 4.1 文档解析
@@ -105,23 +101,17 @@ flowchart TD
 
 数字检查包括同比、环比、CAGR、百分比与百分点、分项加总、占比、加权平均、汇率、币种、单位、通胀调整、样本量、分母、时间窗口和表格/正文一致性。计算前必须明确单位、区间、分母和定义；口径不明时不猜测。
 
-### 4.8 论证结构与思维谬误审查
+### 4.8 综合核查与推理审查
 
-证据匹配之后，还要检查证据是否真的能推出 Claim。对承重 Claim 使用 Toulmin 结构记录 Grounds、Warrant、Backing、Qualifier 和 Rebuttal；隐含前提引用现有 AuditAssumption，不另建一套假设库。初次分析用于生成研究任务，取得证据后再修订。
+数字计算、研究方法和论证审查属于 Claim Verification 的组成部分，不是每条 Claim 都要单独启动的 Agent 阶段。
 
-审计覆盖五类常见问题：
+- 有明确数值计算时，使用白名单操作和代码重算；不能信任模型自己提交的 calculatedValue。
+- 科学研究、统计、因果和 Benchmark Claim，检查样本、测量、混杂变量、对照组、置信区间、可复现性和外推范围。
+- 只有结论依赖复杂推理时，才使用 Toulmin 记录 Grounds、Warrant、Backing、Qualifier、Rebuttal 和替代解释。简单直接事实不需要人为补齐论证模板。
+- 发现具体推理问题时才创建 ReasoningIssue，区分疑似、确认、排除和已修正。谬误名称用于指导检查，不作为自动判错标签。
+- 推理缺陷不自动意味着事实为假；它说明现有论据可能不足以支持当前结论。
 
-- 概念：偷换概念、歪曲原观点（稻草人）。
-- 推理：以偏概全、循环论证、强加因果、类比不当、没有证据支撑的 Warrant。
-- 结构：虚假二分、滑坡、遗漏前提、夸大结论范围、忽略反例。
-- 诉诸：用权威、情绪或人身攻击代替本应提供的证据。
-- 证据选择：确认偏差、Cherry Picking、幸存者偏差、可得性和锚定模式。
-
-问题状态采用 suspected / substantiated / dismissed / addressed。疑似问题必须带有可执行的后续检查。不能只匹配一个谬误名称就判定成立，也不能从文本推断作者的心理状态。逻辑问题与事实 Verdict 分开：推理不成立不等于底层事实为假。
-
-### 4.9 研究方法审查
-
-检查研究设计、样本代表性、测量定义、统计方法、混杂变量、因果识别和外推边界。重点识别相关性写成因果、小样本推广到全行业、自选样本调查当作总体统计。该分析是有依据的专业审查，不是确定性事实判断；高影响结论应保留人工复核。
+最终论证分析在证据收集后完成一次。研究计划可以先记录需要确认的前提，但不另跑一次完整 Argument Analysis。方法审查与论证审查合并在同一次 Claim Verification 中；只有专业问题确实复杂或存在重大缺口时才独立复核。
 
 ## 5. Package 与系统边界
 
@@ -132,7 +122,7 @@ flowchart TD
 - Document、Claim、EvidenceSource、EvidencePassage、Citation、Verification 领域契约。
 - Claim-Evidence 关系、核查状态、核查模式和来源类型。
 - Evidence coverage 汇总。
-- Toulmin-style Claim Argument Analysis、reasoning issue 和确定性 Ledger validation。
+- 按需执行的 Toulmin Claim Argument Analysis、ReasoningIssue 和确定性 Ledger validation。
 - 确定性数值计算、显式容差比较和来源依赖分析。
 - 无外部服务依赖的纯函数与测试。
 
@@ -193,6 +183,7 @@ Document 是载体；Claim 是核查单元；ArgumentAnalysis 重建证据到结
 - 不建设新的 Agent Framework，复用宿主 Runtime。
 - 不集成单一搜索供应商；不同领域的数据源差异大且供应商变化快。
 - Evidence 不等于 Knowledge：Evidence 是当前 Claim 的任务证据，Knowledge 是可复用知识。
+- 普通核查不启动 Graph、Credibility Rating 或 Challenger；专业能力按 Claim 风险和证据缺口启用。
 - 不在公共 Package 保存原始文档或决定数据保留期限。
 - 不强制所有 Claim 人工审批；对高影响、证据冲突或低把握判断提供复核入口。
 - 不用多个二手来源重复转载代替独立性检查。

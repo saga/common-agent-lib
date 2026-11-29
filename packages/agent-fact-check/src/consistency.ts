@@ -6,6 +6,7 @@ export type ConsistencyFindingKind =
   | 'polarity_conflict'
   | 'direction_conflict'
   | 'numeric_conflict'
+  | 'categorical_conflict'
   | 'temporal_difference'
   | 'scope_difference'
   | 'context_incomplete'
@@ -24,6 +25,8 @@ export interface ConsistencyAssertion {
   polarity?: 'affirmed' | 'negated';
   /** Set only when the normalized predicate is known to be directional. */
   directional?: boolean;
+  /** True only when the domain says this predicate has one value per subject/scope/time. */
+  singleValued?: boolean;
   value?: number;
   unit?: string;
   validFrom?: string;
@@ -109,7 +112,9 @@ export function compareCrossDocumentAssertions(
         if (a.sourceDocumentId === b.sourceDocumentId) continue;
         const sameObject = normalizeConsistencyKey(a.object) === normalizeConsistencyKey(b.object);
         const numericComparison = a.value !== undefined && b.value !== undefined;
-        if (!sameObject && !numericComparison) continue;
+        const categoricalComparison = !sameObject && !numericComparison
+          && a.singleValued === true && b.singleValued === true;
+        if (!sameObject && !numericComparison && !categoricalComparison) continue;
         const pairKey = [a.id, b.id].sort().join('|');
         if (seen.has(pairKey)) continue;
         seen.add(pairKey);
@@ -163,6 +168,11 @@ export function compareCrossDocumentAssertions(
         if (numericComparison && a.value !== b.value) {
           findings.push(makeFinding('numeric_conflict', a, b,
             'The same normalized assertion reports different values with matching units and scope. Check period, rounding and source definitions before deciding.'));
+          continue;
+        }
+        if (categoricalComparison) {
+          findings.push(makeFinding('categorical_conflict', a, b,
+            'The same single-valued predicate has different object values for the same subject, period and scope. Confirm predicate cardinality and entity identity before deciding.'));
           continue;
         }
         if (sameObject && a.polarity && b.polarity && a.polarity === b.polarity) {
@@ -242,6 +252,7 @@ function fromRelation(relation: RelationAssertion, sourceAuditId: string, source
     sourceQuote: relation.sourceQuote,
     ...(relation.polarity ? { polarity: relation.polarity } : {}),
     ...(relation.directional !== undefined ? { directional: relation.directional } : {}),
+    ...(relation.singleValued !== undefined ? { singleValued: relation.singleValued } : {}),
     ...(relation.value !== undefined ? { value: relation.value } : {}),
     ...(relation.unit ? { unit: relation.unit } : {}),
     ...(relation.validFrom ? { validFrom: relation.validFrom } : {}),

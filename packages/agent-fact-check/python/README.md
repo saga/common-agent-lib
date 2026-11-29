@@ -32,21 +32,22 @@ document = extract_document(
     document_id="annual-report-2025",
     text="The document text for one chunk...",
     extraction_model="claude-haiku-5-5",
+    claim_context=[{"id": "claim-1", "text": "The material proposition to check."}],
 )
 alias_map, canonical_info = resolve_entity_clusters([document], adapter)
 graph = build_graph([document], alias_map, canonical_info)
 print(serialize_subgraph(graph, "NASA", hops=2))
 ```
 
-For large documents, the caller supplies chunks and invokes `extract_document` once per chunk. Keep chunk boundaries and source offsets in the host parser; this package does not invent offsets or claim that a graph edge is verified evidence. Supply `provider`, `model_version`, `prompt_version`, `extraction_run_id`, `task_id`, `worker_id`, Claim IDs, source location and an exact parser quote where available. These values are copied to graph edges and entity source-mention records and survive JSON graph snapshots. Entity surface forms also receive deterministic exact-string character spans relative to the supplied chunk; map these offsets through the host parser's source map to recover page/paragraph coordinates. No model-generated offset is trusted.
+Graph extraction is an optional branch, not part of ordinary Claim verification. Run it only for material multi-entity or cross-document relationship questions. Pass only relevant material Claims in `claim_context`; each relation must identify the exact Claim IDs it expresses and provide an exact source quote. The pipeline validates those IDs and quote against the supplied chunk. It never copies every chunk Claim ID onto every relation. Entity aliases are namespaced by type; ambiguous same-name endpoints require an explicit type. Relation quotes receive deterministic chunk-relative offsets. A graph edge without a Claim link or exact quote remains a navigation candidate and must not be promoted as auditable evidence.
 
 ## Other providers
 
-Implement `GraphExtractor.extract(text)` and `EntityResolver.resolve(entity_type, entities)`, or use `CallableGraphAdapter` when the provider can return the requested Pydantic schema. Keep provider-specific APIs outside the graph models and pipeline.
+Implement `GraphExtractor.extract(text, claim_context=None)` and `EntityResolver.resolve(entity_type, entities)`, or use `CallableGraphAdapter` when the provider can return the requested Pydantic schema. Keep provider-specific APIs outside the graph models and pipeline.
 
 ## Entity summarization
 
-The optional summarization pass follows the Cookbook's hub-node pattern. It pools caller-supplied source excerpts, adds incoming/outgoing graph relations, and returns `EntityProfile(summary, key_facts, time_range)`. The graph records which source documents and content hashes were supplied. Pass `profile_provenance` with the summarizer provider/model/prompt/task identity; the graph snapshot retains it alongside the profile. Profiles are navigation/context summaries, not evidence; verify every material key fact against the original source before using it in a verdict. Use `summarize_hub_entities(graph, source_documents, adapter)` to reproduce the Cookbook's top-three hub-node pass.
+The optional summarization pass follows the Cookbook's hub-node pattern. It is not part of the default fact-check path; run it only when entity navigation or multi-hop context is useful. It pools caller-supplied source excerpts, adds incoming/outgoing graph relations, and returns `EntityProfile(summary, key_facts, time_range)`. The graph records which source documents and content hashes were supplied. Pass `profile_provenance` with the summarizer provider/model/prompt/task identity; the graph snapshot retains it alongside the profile. Profiles are navigation/context summaries, not evidence; verify every material key fact against the original source before using it in a verdict. Use `summarize_hub_entities(graph, source_documents, adapter)` to reproduce the Cookbook's top-three hub-node pass.
 
 ## Snapshot and evaluation
 

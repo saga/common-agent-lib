@@ -43,18 +43,15 @@ Assign priority from materiality and consequence, not from how easy a claim is t
 
 Check-worthiness and priority are different. A claim can be important but difficult to verify. A low-priority claim can still be checkable. Use priority to allocate research depth and review effort; never let a filter silently remove claims from the report.
 
-A useful execution order is:
-1. validate input and extract structure;
-2. inventory and prioritize claims;
-3. run cheap deterministic checks (reference syntax, URL/DOI resolution, metadata consistency, internal arithmetic and repeated figures);
-4. retrieve and inspect cited sources;
-5. search independently for uncited or weakly cited claims;
-6. search for counter-evidence and alternative definitions;
-7. assess evidence relations and claim verdicts;
-8. run a completeness/omission pass and validate the ledger;
-9. render the report.
+Use five default stages:
 
-This order is a cost-saving default, not a reason to skip external verification for a high-impact claim.
+1. **Freeze and extract:** preserve the input, source map and exact Claim wording; atomize and prioritize material Claims.
+2. **Plan and retrieve:** combine cited-source inspection, original-source retrieval and targeted independent/counter-evidence searches in one research pass. Keep citation identity/access/integrity results separate from Claim support.
+3. **Inspect and link:** retain exact passages, stable locators and source lineage; link each passage to the Claims it actually bears on.
+4. **Verify:** assign Claim verdicts from the combined evidence. Run deterministic arithmetic, methodology review and Toulmin reasoning only when the Claim type or evidence gap calls for them.
+5. **Validate and report:** run the omission/completeness pass and deterministic Ledger Validator; keep the result partial when material work remains.
+
+These are responsibility stages, not mandatory Agent or model calls. Citation checking and evidence discovery can share a fetch/search operation. Graph extraction, credibility ratings, relation-specific research, argument analysis, Challenger and cross-document consistency are conditional branches, not default stages. Reuse completed searches and inspected evidence rather than repeating a search to satisfy another named check.
 
 ## 4. Keep citation checks as separate states
 
@@ -166,7 +163,7 @@ When an EvidenceSource comes from the local human-reviewed Trust Sources library
 - retain the EvidenceSource `trustSourceRef` with source ID, content hash, review revision and metadata hash;
 - require the source bytes, snapshot and EvidenceSource to agree. A later review or revocation does not rewrite this audit-time snapshot.
 
-When a Challenger decision is made, persist `challengeSelection` even when no target was selected. It records the trigger, stable sampling key, rate, per-target sample value and selection result. Each selected target needs its own `ChallengeAssessment`, including the prerequisite-linked question tree, completed counter searches, inspected passages, outcome, limitations and actor provenance.
+When a Challenger decision is made, persist `challengeSelection` even when no target was selected. Random sampling is disabled by default; a host must explicitly configure a non-zero rate or honor a user request. Record the trigger, stable sampling key, rate, per-target sample value and selection result. Each selected target needs its own `ChallengeAssessment`, including only the question dependencies that are needed, existing/new counter searches, inspected passages, outcome, limitations and actor provenance.
 
 A completed audit cannot leave a selected challenge open or blocked. `unresolved` is still a completed challenge only when counter-searches ran and the remaining unknowns are explicit. A challenge outcome is not a Claim verdict and cannot mutate a human Trust Source review.
 

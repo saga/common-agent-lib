@@ -66,9 +66,6 @@ export interface ChallengeAssessment {
   supersedesChallengeId?: string;
 }
 
-const CERTAINTY_CLAIM = /(?:\b(?:always|never|impossible|guaranteed|unquestionable|undeniable|without doubt|certain|certainly|definitely|absolutely|obviously|surely|cannot be wrong|must prove|proves)\b|绝对|绝对正确|必然|肯定|肯定正确|无疑|毋庸置疑|毋容置疑|永远|从不|必定|毫无疑问|证明了)/i;
-const EXPERT_CLAIM = /(?:\b(?:expert|professor|researcher|specialist|analyst|consultant)\b|专家|教授|研究员|专业人士|顾问)/i;
-
 export interface ChallengeCandidateInput {
   claims: Claim[];
   relationAssertions?: RelationAssertion[];
@@ -92,10 +89,8 @@ export function collectChallengeCandidates(input: ChallengeCandidateInput): Chal
   };
   const materialClaims = new Set<string>();
   for (const claim of input.claims) {
-    const text = [claim.text, claim.context ?? ''].join(' ');
     const material = claim.priority === 'critical' || claim.priority === 'high'
-      || claim.kind === 'causal' || CERTAINTY_CLAIM.test(text)
-      || EXPERT_CLAIM.test(text);
+      || (claim.kind === 'causal' && claim.priority !== 'low');
     if (material) {
       materialClaims.add(claim.id);
       add({ kind: 'claim', id: claim.id, label: claim.text });
@@ -110,14 +105,15 @@ export function collectChallengeCandidates(input: ChallengeCandidateInput): Chal
       });
     }
   }
+  const materialRelationIds = new Set<string>();
   for (const relation of input.relationAssertions ?? []) {
-    if (relation.claimIds.some((id) => materialClaims.has(id))
-      || /(?:cause|caus|导致|造成|引起|促成)/i.test(relation.predicate)) {
+    if (relation.claimIds.some((id) => materialClaims.has(id))) {
+      materialRelationIds.add(relation.id);
       add({ kind: 'relation_assertion', id: relation.id, label: relation.subject + ' ' + relation.predicate + ' ' + relation.object });
     }
   }
   for (const assumption of input.assumptions ?? []) {
-    if (assumption.status === 'active') {
+    if (assumption.status === 'active' && assumption.sourceClaimIds.some((id) => materialClaims.has(id))) {
       add({ kind: 'assumption', id: assumption.id, label: assumption.text });
     }
   }
@@ -128,8 +124,12 @@ export function collectChallengeCandidates(input: ChallengeCandidateInput): Chal
     .map((source) => source.id));
   const usedTrustSourceIds = new Set<string>();
   const usedEvidencePassageIds = new Set([
-    ...input.evidenceLinks.map((link) => link.evidencePassageId),
-    ...(input.relationEvidenceLinks ?? []).map((link) => link.evidencePassageId),
+    ...input.evidenceLinks
+      .filter((link) => materialClaims.has(link.claimId))
+      .map((link) => link.evidencePassageId),
+    ...(input.relationEvidenceLinks ?? [])
+      .filter((link) => materialRelationIds.has(link.relationAssertionId))
+      .map((link) => link.evidencePassageId),
   ]);
   for (const evidencePassageId of usedEvidencePassageIds) {
     const passage = passageById.get(evidencePassageId);
@@ -185,7 +185,8 @@ export function selectChallengeTargets(input: {
   decidedAt?: string;
 }): ChallengerSelection {
   if (!input.auditId.trim()) throw new TypeError('auditId is required.');
-  const sampleRate = input.sampleRate ?? 0.1;
+  // Random adversarial work is opt-in; explicit user requests still run at rate zero.
+  const sampleRate = input.sampleRate ?? 0;
   if (!Number.isFinite(sampleRate) || sampleRate < 0 || sampleRate > 1) {
     throw new RangeError('sampleRate must be between 0 and 1.');
   }

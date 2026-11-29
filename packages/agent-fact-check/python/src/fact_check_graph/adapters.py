@@ -8,7 +8,9 @@ from .prompts import EXTRACTION_PROMPT, RESOLVE_PROMPT, SUMMARIZE_PROMPT
 
 
 class GraphExtractor(Protocol):
-    def extract(self, text: str) -> ExtractedGraph: ...
+    def extract(
+        self, text: str, claim_context: list[dict[str, str]] | None = None
+    ) -> ExtractedGraph: ...
 
 
 class EntityResolver(Protocol):
@@ -40,11 +42,19 @@ class ClaudeGraphAdapter:
         self.resolution_model = resolution_model
         self.max_tokens = max_tokens
 
-    def extract(self, text: str) -> ExtractedGraph:
+    def extract(
+        self, text: str, claim_context: list[dict[str, str]] | None = None
+    ) -> ExtractedGraph:
+        claim_context_text = "\n".join(
+            f"- {item['id']}: {item['text']}" for item in (claim_context or [])
+        ) or "(none supplied)"
         response = self.client.messages.parse(
             model=self.extraction_model,
             max_tokens=self.max_tokens,
-            messages=[{"role": "user", "content": EXTRACTION_PROMPT.format(text=text)}],
+            messages=[{
+                "role": "user",
+                "content": EXTRACTION_PROMPT.format(text=text, claim_context=claim_context_text),
+            }],
             output_format=ExtractedGraph,
         )
         if response.parsed_output is None:
@@ -101,8 +111,16 @@ class CallableGraphAdapter:
     def __init__(self, generate: Callable[[str, type], object]) -> None:
         self.generate = generate
 
-    def extract(self, text: str) -> ExtractedGraph:
-        raw = self.generate(EXTRACTION_PROMPT.format(text=text), ExtractedGraph)
+    def extract(
+        self, text: str, claim_context: list[dict[str, str]] | None = None
+    ) -> ExtractedGraph:
+        claim_context_text = "\n".join(
+            f"- {item['id']}: {item['text']}" for item in (claim_context or [])
+        ) or "(none supplied)"
+        raw = self.generate(
+            EXTRACTION_PROMPT.format(text=text, claim_context=claim_context_text),
+            ExtractedGraph,
+        )
         return ExtractedGraph.model_validate(raw)
 
     def resolve(self, entity_type: str, entities: list[dict[str, str]]) -> ResolvedClusters:

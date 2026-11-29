@@ -4,7 +4,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-EntityType = Literal["PERSON", "ORGANIZATION", "LOCATION", "EVENT", "ARTIFACT"]
+EntityType = Literal[
+    "PERSON", "ORGANIZATION", "LOCATION", "EVENT", "ARTIFACT",
+    "PRODUCT", "SOFTWARE", "SERVICE", "STANDARD", "CONCEPT", "DATASET", "METRIC", "OTHER",
+]
 
 
 class Entity(BaseModel):
@@ -21,6 +24,13 @@ class Relation(BaseModel):
     source: str = Field(min_length=1)
     predicate: str = Field(min_length=1)
     target: str = Field(min_length=1)
+    source_type: EntityType | None = None
+    target_type: EntityType | None = None
+    claim_ids: list[str] = Field(default_factory=list)
+    source_quote: str | None = None
+    # These offsets are computed by pipeline code, never trusted from model output.
+    source_quote_start_char: int | None = None
+    source_quote_end_char: int | None = None
 
 
 class ExtractedGraph(BaseModel):
@@ -50,6 +60,7 @@ class EntityMention(BaseModel):
 
     id: str
     entity_name: str
+    entity_type: EntityType | None = None
     start_char: int
     end_char: int
     quote: str

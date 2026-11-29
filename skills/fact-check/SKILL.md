@@ -90,112 +90,82 @@ For documents with ownership, acquisition, organizational, product-capability, d
 - Resolve names after extraction, grouped by entity type, using descriptions as context. Every input name must appear exactly once; preserve omitted names as singleton clusters and fall back to singleton clusters if resolution fails.
 - Build a NetworkX `MultiDiGraph`; preserve edge direction, predicate and source-document/chunk provenance. Do not collapse parallel or conflicting assertions.
 - Serialize only relevant subgraphs for multi-hop reasoning. For high-degree entities, optionally use the Cookbook-style `EntityProfile` summarization over source excerpts and graph neighbors; profiles are navigation context, never evidence.
-- Treat every extracted edge as a candidate assertion, not a verified fact. Link it to the original Claim with `RelationAssertion`, then link inspected passages directly to that relation with `RelationEvidenceLink`; a Claim-level citation does not automatically support every relation extracted from it.
-- Do not infer exact source offsets or quotations from a graph edge. Use the host parser's source map and verify any quote/span against the original text.
+- Treat every extracted edge as a candidate assertion, not a verified fact. Supply only the material Claims relevant to the graph extraction. Each promoted relation must identify the exact Claim IDs it expresses and retain an exact source quote; never copy every Claim ID from a document chunk onto every edge.
+- Promote only relations that materially affect a Claim or an explicit cross-document question into `RelationAssertion`. Keep incidental edges in the graph snapshot; do not create a separate relation-verification task for every extracted edge.
+- Link inspected passages directly to a promoted relation with `RelationEvidenceLink`; a Claim-level citation does not automatically support every relation.
+- Do not infer exact source offsets or quotations from a graph edge. Use the host parser's source map and verify any quote/span against the original text. Entity identity keys must include entity type; ambiguous same-name endpoints require explicit types.
 - Keep gold data human-authored; evaluate entity and full relation triples separately, including predicate and direction.
 
 Do not run graph extraction for every incidental entity in every document. Use it where entity identity or relationships materially affect claim interpretation or cross-document consistency.
 
 ### 4. Build a verification plan
 
-Group related claims to reuse source retrieval, but assess each claim independently. For each claim define:
-- what observation would support it;
-- what observation would contradict it;
-- the most relevant primary source or original dataset;
-- independent corroboration and likely source dependencies;
-- relevant time window and jurisdiction;
-- required arithmetic, unit conversion or methodological review;
-- what would remain unknown even after the check.
+Group related Claims to reuse retrieval, but keep the assessment and verdict at Claim level. For each material Claim, decide what would support it, what would contradict it, the most relevant original source, the time/scope to check and what may remain unknown. Note likely hidden premises or causal assumptions when they affect what evidence must be found; do not run a separate full argument-analysis pass at this point.
 
-For high-impact claims, plan at least one explicit counter-evidence search. Do not stop when the first supporting result appears.
+For critical/high-impact Claims, plan at least one explicit counter-evidence search. Reuse a search that already answers the same question; do not create a second search merely because a later review stage has a different name.
 
-### 5. Resolve citations
+### 5. Retrieve cited and independent evidence
 
-For each citation marker, check separately:
-1. Does the cited work or source exist?
-2. Do author, title, date, DOI, version and URL identify the intended source?
-3. Is the cited version current, corrected, superseded or retracted?
-4. Does the referenced passage, table or dataset contain the asserted information?
-5. Does it support the whole claim, including scope, period, population and qualifiers?
-6. Is the document citing the original source or merely repeating another secondary source?
+Use one retrieval pass to inspect existing citations and fill gaps:
 
-Record the result and the exact supporting location. A working link alone is not a successful citation check.
+- Resolve each cited work and check identity (author/title/date/version), integrity (current/corrected/retracted), access and locator separately.
+- Open the actual source and inspect the relevant passage, table or dataset. A live link, abstract or search snippet is not inspected support.
+- Where citations are absent or weak, search for primary evidence, independent corroboration, counter-evidence and material definition/scope differences.
+- Search by the Claim's entities, metric definition, period, geography, population and qualifiers. Trace derivative reports to the same upstream source.
+- Record the query and result state. A failed fetch is an access limitation, not evidence that the source or Claim is false.
 
-### 6. Find evidence when citations are absent or weak
+Citation resolution and evidence discovery can share retrieval work, but keep their distinct results in the Ledger. Do not repeat the same fetch or search to satisfy two differently named stages.
 
-Search from the claim's entities, metric definition, period, geography and qualifiers. Search in distinct directions:
-- primary evidence: filings, regulator publications, official statistics, original papers, datasets, standards, source code or product documentation;
-- independent corroboration: unrelated researchers, auditors, benchmark operators or reputable reporting that cites original evidence;
-- counter-evidence: contrary measurements, regulator actions, corrections, failed replications, alternative datasets and later findings;
-- definition conflicts: different market boundaries, samples, denominators, accounting treatments or benchmark configurations.
+### 6. Inspect evidence and match it to Claims
 
-Search results are leads, not evidence. Open the source, inspect the relevant passage or data, and capture a traceable excerpt with URL, publisher, date and location. If the original source is inaccessible, state that and do not pretend a search snippet is equivalent.
+Evaluate source quality relative to the Claim: source proximity, publisher expertise and incentives, method transparency, date/valid period, corrections, directness, scope and known source dependencies.
 
-### 7. Assess source quality and independence
+For each inspected passage, retain the exact excerpt, source ID, a stable locator (page/section/table/figure, URL fragment, API path or equivalent), retrieval time and source version/hash where available. A completed verdict must be traceable to an actual passage; a source title or URL alone is not enough.
 
-Evaluate sources against the specific claim rather than applying a universal ranking. Consider:
-- primary versus secondary status and proximity to the underlying observation;
-- publisher expertise, accountability and incentives;
-- method transparency, sample and data provenance;
-- publication date and period covered;
-- corrections, retractions, version changes and reproducibility;
-- directness and completeness of support;
-- known upstream sources and shared datasets.
+Create explicit Claim-to-passage links:
 
-Record known derivation relationships. Several reports repeating the same analyst estimate are one evidence lineage, not independent confirmation. Do not infer independence merely because URLs or publisher names differ.
-
-### 8. Match evidence to each claim
-
-Create explicit claim-to-passage links with one relation:
-- `supports`: the passage directly or indirectly supports the statement;
-- `contradicts`: the passage conflicts with it;
+- `supports`: the passage supports the statement as written;
+- `contradicts`: it conflicts with the statement;
 - `qualifies`: it narrows, contextualizes or limits the statement;
 - `irrelevant`: it does not bear on the statement.
 
-Record directness, exact excerpt, source location and a short rationale. Distinguish what the source explicitly states from what the agent infers. Do not let semantic similarity substitute for entailment.
+Record directness and a short rationale. Distinguish what the source explicitly states from what the Agent infers. Do not let semantic similarity substitute for entailment. Multiple reports derived from the same dataset are one evidence lineage, not independent corroboration.
 
-### 9. Recalculate numbers and inspect methods
+### 7. Run numeric and domain-method checks when the Claim needs them
 
-Normalize definitions before calculating. Confirm units, currency, period boundaries, denominator, population, accounting basis and whether values are nominal or inflation-adjusted.
+Normalize units, currencies, periods, denominators, populations and definitions before calculating. Use deterministic code for arithmetic and comparisons. A completed `NumericCheck` must declare an allow-listed operation and named inputs so the Validator can recompute the result; the formula string is explanatory text, not executable code. If inputs or definitions are missing, say the calculation is not reproducible.
 
-Use deterministic code for CAGR, growth rates, percentage versus percentage-point changes, sums, ratios, weighted averages, currency/unit conversion and reported-versus-calculated comparisons. Record formula, inputs, output, tolerance and pass/fail. If definitions or inputs are missing, report the calculation as not reproducible rather than guessing.
+For empirical, scientific, causal or benchmark Claims, include the relevant method review in the same Claim assessment: study design, sample selection, measurement, confounders, uncertainty, external validity, replication or benchmark comparability. Do not start a second specialist Agent merely to restate issues already covered by the verifier. Use a separate specialist review only when the method is genuinely complex or the first review identifies an unresolved material gap.
 
-For empirical research, inspect study design, sample selection, measurement, statistical method, confounders, uncertainty intervals, missing data, external validity and replication. Flag correlation presented as causation, small or selected samples generalized to a population, and conclusions broader than the design supports.
+### 8. Review the argument when it carries the conclusion
 
-### 9a. Reconstruct the argument and audit reasoning
+After evidence is inspected, review the reasoning for load-bearing Claims: causal attribution, statistical generalization, financial interpretation, comparisons, regulatory interpretation and forecasts. Simple directly reported facts do not need an artificial argument analysis.
 
-Do not stop after matching passages to Claims. For material Claims, reconstruct the inference that is supposed to connect the evidence to the conclusion. Use a compact Toulmin model:
+Use a compact Toulmin reconstruction only where useful:
 
-- **Claim**: the exact proposition being checked (already stored as the atomic Claim).
-- **Grounds**: the inspected passages or data offered in support.
-- **Warrant**: why those grounds justify this conclusion.
-- **Backing**: evidence or established method supporting the warrant itself.
-- **Qualifier**: the actual scope, time, probability and conditions of the conclusion.
-- **Rebuttal**: exceptions, counterexamples and other explanations that could defeat or narrow it.
+- **Grounds**: the inspected passages/data supporting the Claim.
+- **Warrant**: why those grounds justify the conclusion.
+- **Backing**: evidence or method supporting the Warrant.
+- **Qualifier**: the actual scope, time, probability and conditions.
+- **Rebuttal**: exceptions, counterexamples and alternative explanations.
 
-Store the reconstruction as `ClaimArgumentAnalysis`, linked to the Claim, evidence passages and existing `AuditAssumption` records. Revisit it after evidence collection; append a new analysis and point to the superseded analysis rather than silently overwriting it.
+Store it as `ClaimArgumentAnalysis`, reusing existing `AuditAssumption` records. Set `reasoningReviewRequired` only for material Claims whose conclusion depends on a non-trivial inference. Complete one final analysis after evidence collection; do not require a preliminary full analysis and then a second independent pass for every Claim. The research plan may identify candidate assumptions without creating a separate analysis record.
 
-Run this review for critical/high-priority Claims and especially causal, statistical, scientific, financial, comparative, regulatory and forecast Claims. A simple directly reported fact may be marked `not_applicable`; do not invent a warrant to satisfy a template. If a review is required for a Claim, set `ClaimAuditRecord.reasoningReviewRequired`; the completed-audit validator requires its latest argument analysis to be `complete` or `not_applicable`.
+Record a `ReasoningIssue` only when a concrete weakness is present or needs investigation. Use the taxonomy to guide checks, not as a label-matching exercise:
 
-Record reasoning problems as separate `ReasoningIssue` entries. Use the issue type as a search/review hint, not as a label to paste onto a sentence. Explain the exact premise, inference or evidence-selection step that fails, why it matters, and what check could resolve it.
-
-| Family | Look for | Follow-up checks |
+| Family | Look for | Follow-up check |
 |---|---|---|
-| Conceptual | Equivocation; straw man; key term changes meaning | Compare the original wording, definitions and scope across premises and conclusion |
-| Inferential | Hasty generalization; circular reasoning; false cause; weak analogy; unsupported warrant | Check sample size/selection, causal mechanism, confounders, reverse causality, comparison basis and independent support for the warrant |
-| Structural | Slippery slope; false dilemma; missing premise; overstated qualifier; omitted rebuttal | Test each causal link, enumerate plausible alternatives, identify unstated premises and inspect omitted exceptions |
-| Appeal | Appeal to authority, emotion or person | Check relevant expertise, source proximity, conflict of interest and whether rhetoric is replacing evidence |
-| Evidence selection | Confirmation bias, cherry-picking, survivorship bias, availability and anchoring patterns | Search for disconfirming cases, failed cases, base rates and evidence outside the initially selected sample |
+| Conceptual | Equivocation, straw man, changed definitions | Compare wording and definitions across the original claim and its premises |
+| Inferential | Hasty generalization, circular reasoning, false cause, weak analogy, unsupported warrant | Check sample selection, confounders, reverse causality, mechanism and independent support for the inference |
+| Structural | False dilemma, slippery slope, missing premise, overstated qualifier, omitted rebuttal | Test each link, identify unstated premises and inspect material exceptions |
+| Appeal | Authority, emotion or person used instead of evidence | Check relevant expertise, source proximity and conflicts of interest |
+| Evidence selection | Cherry-picking, survivorship, confirmation, availability or anchoring patterns | Search for failed cases, base rates, disconfirming evidence and omitted samples |
 
-A suspected issue must include concrete recommended checks. Promote it to `substantiated` only when the identified weakness is actually present; use `dismissed` when the proposed flaw does not apply, and `addressed` when the argument has been repaired or properly qualified. Keep the source passages and completed searches attached to the issue.
+A suspected issue must identify a concrete check that could confirm or dismiss it. Do not diagnose an author's mental state. A reasoning issue does not automatically make the factual Claim false; report how it affects what the evidence establishes.
 
-Do not infer a person's mental state from a document. Cognitive-bias labels describe an observable pattern in how evidence was selected or interpreted, not a psychological diagnosis. Do not label ordinary uncertainty, a reasonable expert citation, analogy or emotional context as a fallacy by itself.
+### 9. Assign a verdict
 
-A reasoning issue does **not** automatically make the factual Claim false. The underlying fact may be true while the document's argument fails to establish it. Reflect the impact in the assessment rationale, limitations, qualifier or misleading/partially-supported verdict only when warranted by the evidence.
 
-Run this review twice where it materially helps: first after Claim extraction to identify hidden premises and direct research; again after evidence collection to test whether the grounds and warrant hold. Keep it focused on load-bearing Claims rather than running a catalogue of fallacy names against every sentence.
-
-### 10. Assign a verdict
 
 Use the domain contract from `@saga/agent-fact-check`:
 - `supported`: relevant evidence sufficiently supports the claim as written;
@@ -210,9 +180,9 @@ For forecasts and opinions, assess assumptions, evidence base, uncertainty and s
 
 A verdict must cite the evidence passages that justify it and list limitations. If supporting and contradicting evidence conflict, explain the conflict and avoid a false sense of certainty.
 
-### 10a. Rate evidence credibility and preserve the assessor
+### Optional: Add a credibility rating when it changes the decision
 
-When a host supports credibility ratings, create a separate qualitative rating for material Claims, high-impact RelationAssertions and uncertain entity-identity matches. Follow [the versioned credibility rubric](../../docs/fact-check-credibility-rubric.md).
+Credibility ratings are optional annotations, not a completion requirement for every high-priority Claim or RelationAssertion. Use them when they resolve a material uncertainty: conflicting sources, unclear independence, indirect evidence, meaningful incentives, uncertain identity or a high-consequence conclusion with weak evidence. Follow [the versioned credibility rubric](../../docs/fact-check-credibility-rubric.md).
 
 - Rate source quality, evidence directness, independence, consistency, temporal relevance and scope match separately.
 - Use `very_high`, `high`, `moderate`, `low` or `insufficient`; do not turn ordinal labels into a probability or an averaged numeric score.
@@ -244,8 +214,8 @@ The Challenger attempts to falsify important assertions, assumptions and trusted
 ### Activation and cost control
 
 - Run it when the user explicitly requests a challenge, grilling, stress test, red team, counterargument or falsification.
-- Otherwise use stable pseudo-random sampling. Default to 10% of eligible targets and at most three targets per audit; the host may configure the rate and limit. Record the seed/key, sample rate, per-target sample value, decision time and trigger in the Ledger so the choice is reproducible. A rate of zero disables random activation but does not suppress an explicit user request.
-- Use `collectChallengeCandidates()` to derive eligible targets: Trust Sources actually used by the current audit, active assumptions/axioms, expert-attributed assertions, absolute or certainty-heavy Claims, important causal Claims, material RelationAssertions and medium/high-materiality reasoning issues still marked `suspected` or `substantiated`. The host may add explicit targets named by the user. Do not challenge every incidental entity or every sentence.
+- Random sampling is disabled by default (`sampleRate: 0`). The host may explicitly opt in with a non-zero rate and a small cap. Record the seed/key, sample rate, per-target sample value, decision time and trigger in the Ledger so the choice is reproducible. A rate of zero never suppresses an explicit user request.
+- Use `collectChallengeCandidates()` to derive eligible targets, but select them only on explicit user request or a material unresolved risk: conflicting evidence, a consequential causal inference, a disputed assumption, questionable Trust Source use or a substantiated/high-impact reasoning issue. Certainty-heavy wording alone is not enough. Do not challenge every incidental entity or every sentence.
 - An explicit user request selects all supplied eligible targets. Random activation selects only the sampled subset. An explicit opt-out is recorded as `disabled_by_user`, while a random pass with no hits is `not_selected`. Do not silently turn either into a completed challenge.
 
 ### Independent challenge work
@@ -253,18 +223,12 @@ The Challenger attempts to falsify important assertions, assumptions and trusted
 - Execute each selected target as a fresh isolated `challenge` work item. Give it the frozen target, source content/hash and necessary source metadata; do not share mutable conversation memory or sibling Challenger conclusions.
 - Do not anchor the Challenger with the primary verifier's verdict or rationale. It should first build the strongest plausible countercase from the underlying material.
 - Ask what would falsify the assertion; identify hidden assumptions, scope gaps, time sensitivity, original-source identity issues, incentives, copied-source dependencies, omitted qualifiers and alternative explanations.
-- Search for contrary primary evidence and independent counter-evidence. A provocative question or a plausible-sounding alternative is not itself evidence. Record inspected passages and counter-searches.
+- Reuse existing inspected counter-evidence and completed searches first. Search again only for a specific unanswered question or missing counter-source. A provocative question or plausible alternative is not evidence. Record any new inspected passages and searches.
 - A Trust Source's human trust label does not exempt it from a selected challenge. Conversely, a challenge does not automatically revoke or downgrade the human's source review. It produces a separate assessment; a human must create a new review revision to change trust status or level.
 
 ### Decision tree and frontier
 
-Use a prerequisite-linked question tree, following the useful frontier discipline in the [grilling skill](https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md):
-
-- Split the challenge into factual checks, assumptions and user decisions. Add prerequisites where one question depends on another.
-- At each round, present only open questions whose prerequisites are already answered or researched. Do not ask dependent questions prematurely.
-- Resolve factual questions with tools and sources yourself; do not ask the user to look up facts that the environment can provide.
-- Ask the user only about assumptions, intent, priorities or decisions that cannot be recovered from evidence. Present the recommended answer and word a decision question so “yes” accepts that recommendation. Wait for the user's answer before advancing dependent branches.
-- Keep each round focused. If the user declines or cannot answer, mark the node deferred with a reason; do not treat silence as consent or as evidence.
+Use a prerequisite-linked question tree only when the challenge contains a decision or assumption that genuinely requires user input. For factual counter-checks, research and resolve the questions internally. Add prerequisites only where one user decision depends on another. Ask the user only about intent, priorities or assumptions that cannot be recovered from evidence, and record deferrals without treating silence as consent or evidence.
 
 Record a challenge outcome separately from the factual Claim verdict:
 - `withstood`: the strongest relevant countercase was examined and the assertion remains supported within the stated scope;
@@ -276,12 +240,12 @@ A completed audit must not contain selected challenges that are still open or bl
 
 Record assumptions and axioms as `AuditAssumption` entries with stable IDs, source Claim references, kind and active/rejected/superseded status. Only active assumptions can be selected as Challenger targets.
 
-### 10b. Isolate independent work with sub-agents
+### Worker execution and isolation
 
-When the host runtime supports sub-agents, split work by natural units: document chunk extraction, Claim verification, relation verification, entity resolution and entity-profile synthesis.
+Use workers to control context contamination and manage concurrency, not to create one Agent per record. Group ordinary Claim checks by document section or topic when the evidence context is shared. Isolate critical Claims, material disagreements and Challenger work in fresh sessions. Run entity resolution/profile work only when the optional graph branch is active.
 
 - Give each worker a frozen input set with stable IDs and content hashes.
-- Give independent Claim verifiers only their own Claim and approved source/evidence references. Do not expose sibling verifiers' conclusions by default; this reduces anchoring and context contamination.
+- Give grouped verifiers only their assigned Claims and approved source/evidence references. Do not expose sibling conclusions by default; isolate an individual Claim when risk or disagreement warrants it.
 - Do not share mutable conversation memory between workers. Shared reference material must be explicitly listed and immutable.
 - Record worker identity, provider/model/version, prompt/skill/runtime version, input hashes, output references, timestamps and status.
 - Use explicit dependencies for later stages: entity resolution follows extraction; graph assembly follows resolution; a lead/reducer merges completed results and checks them against the Audit Ledger.
@@ -290,7 +254,7 @@ When the host runtime supports sub-agents, split work by natural units: document
 
 If the host does not support sub-agents, execute the same work items in separate fresh contexts. Do not simulate isolation by merely adding role labels to one long shared conversation.
 
-### 11. Review and report
+### 10. Review and report
 
 Before finalizing, check that:
 - every high-priority claim has a verdict or an explicit reason it could not be assessed;

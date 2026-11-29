@@ -9,6 +9,7 @@ const graphSnapshot: SerializedFactCheckGraph = {
     source: '人工智能', target: '上海市长落马', key: 'relation-ai-cause',
     predicate: '导致', source_document: 'doc-user-claim', chunk_id: 'block-1',
     claim_ids: ['claim-ai-cause'], source_quote: originalText,
+    source_location: { paragraph: 1, locator: 'message:standalone-claim:sentence-1' },
     extraction_run_id: 'extract-shanghai-ai-2026-11-29',
     task_id: 'extract-relation-claim-ai-cause', worker_id: 'relation-extractor-1',
     extraction_model: 'GPT-6', model_version: 'GPT-6', prompt_version: 'relation-extraction-v1',
@@ -116,20 +117,20 @@ export function createShanghaiAiClaimCase(input: {
     passages: [{
       id: 'passage-ccdi', sourceId: 'source-ccdi',
       text: '中央政治局委员、上海市委书记陈吉宁涉嫌严重违纪违法，目前正接受中央纪委国家监委审查调查。',
-      location: { quote: '中央政治局委员、上海市委书记陈吉宁涉嫌严重违纪违法，目前正接受中央纪委国家监委审查调查。' },
+      location: { locator: '#main-content > p:nth-of-type(1)', quote: '中央政治局委员、上海市委书记陈吉宁涉嫌严重违纪违法，目前正接受中央纪委国家监委审查调查。' },
       extractionMethod: 'official-page-text',
     }, {
       id: 'passage-mayor', sourceId: 'source-shanghai-gov', text: '市长：朱忠明',
-      location: { quote: '市长：朱忠明' }, extractionMethod: 'official-page-text',
+      location: { locator: '#mayor-profile', quote: '市长：朱忠明' }, extractionMethod: 'official-page-text',
     }, {
       id: 'passage-reuters', sourceId: 'source-reuters',
       text: 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.',
-      location: { quote: 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.' },
+      location: { locator: 'article:paragraph:1', quote: 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.' },
       extractionMethod: 'news-article-text',
     }, {
       id: 'passage-chenliangyu', sourceId: 'source-spp-chenliangyu',
       text: '支持上海市劳动和社会保障局违规贷给不法企业主和有关公司巨额社保基金',
-      location: { quote: '支持上海市劳动和社会保障局违规贷给不法企业主和有关公司巨额社保基金' },
+      location: { locator: '#content > p:nth-of-type(2)', quote: '支持上海市劳动和社会保障局违规贷给不法企业主和有关公司巨额社保基金' },
       extractionMethod: 'official-page-text',
     }],
     evidenceLinks: [{

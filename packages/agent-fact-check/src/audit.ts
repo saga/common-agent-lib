@@ -4,6 +4,7 @@ import type { FactCheckWorkExecution, FactCheckWorkPlan } from './workers.js';
 import { computeChallengeSampleValue, validateChallengeQuestionTree } from './challenger.js';
 import type { ChallengeAssessment, ChallengerSelection } from './challenger.js';
 import type { TrustSourceSnapshot } from './trust-sources.js';
+import { calculateNumericOperation } from './index.js';
 import type {
   Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource, EvidenceRelation,
   NumericCheck, VerificationAssessment, CredibilityRating, EntityIdentityAssessment,
@@ -115,6 +116,8 @@ export interface RelationAssertion {
   sourceLocation?: Record<string, string | number>;
   polarity?: 'affirmed' | 'negated';
   directional?: boolean;
+  /** Domain assertion that this predicate has one value per subject/scope/time. */
+  singleValued?: boolean;
   value?: number;
   unit?: string;
   validFrom?: string;
@@ -298,9 +301,10 @@ export type AuditIssueCode =
   | 'relation_assessment_passage_not_linked' | 'relation_assessment_missing_actor'
   | 'relation_audit_unknown_assertion' | 'duplicate_relation_audit_record' | 'relation_no_evidence_without_search'
   | 'relation_assessment_without_evidence' | 'relation_assessment_verdict_evidence_mismatch'
-  | 'credibility_unknown_claim' | 'credibility_missing_dimension' | 'credibility_invalid_level' | 'credibility_missing_rating'
+  | 'credibility_unknown_claim' | 'credibility_missing_dimension' | 'credibility_invalid_level'
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
+  | 'evidence_passage_locator_missing' | 'numeric_calculation_mismatch'
   | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage'
   | 'assessment_missing_actor' | 'work_execution_invalid' | 'worker_output_artifact_missing' | 'unknown_artifact' | 'document_artifact_hash_mismatch'
   | 'source_artifact_hash_mismatch' | 'completed_audit_missing_original_artifact';
@@ -367,6 +371,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.challenges ?? [], 'challenges');
 
   const artifactById = new Map((ledger.artifacts ?? []).map((x) => [x.id, x]));
+  const trustedSourceByRevision = new Map((ledger.trustedSources ?? []).map((x) => [x.id + ':' + x.reviewRevision, x]));
   if (ledger.document.artifactId) {
     const artifact = artifactById.get(ledger.document.artifactId);
     if (!artifact) issue('unknown_artifact', 'Document snapshot refers to an unknown stored artifact.', ledger.auditId, 'document.artifactId');
@@ -409,7 +414,6 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   const claimIds = new Set(ledger.claims.map((x) => x.id));
   const blockIds = new Set(ledger.blocks.map((x) => x.id));
   const sourceById = new Map(ledger.sources.map((x) => [x.id, x]));
-  const trustedSourceByRevision = new Map((ledger.trustedSources ?? []).map((x) => [x.id + ':' + x.reviewRevision, x]));
   const passageById = new Map(ledger.passages.map((x) => [x.id, x]));
 
   for (const assumption of ledger.assumptions ?? []) {
@@ -751,27 +755,6 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     }
   }
 
-  const ratedTargets = new Set((ledger.credibilityRatings ?? []).map((rating) => rating.targetKind + ':' + rating.targetId));
-  for (const claim of ledger.claims) {
-    if (['critical', 'high'].includes(claim.priority) && !ratedTargets.has('claim:' + claim.id)) {
-      issue('credibility_missing_rating', 'Every critical or high-priority Claim requires its own credibility rating.', claim.id, 'credibilityRatings');
-    }
-  }
-  for (const assertion of ledger.relationAssertions ?? []) {
-    const highImpact = assertion.claimIds.some((claimId) => {
-      const linkedClaim = ledger.claims.find((claim) => claim.id === claimId);
-      return linkedClaim && ['critical', 'high'].includes(linkedClaim.priority);
-    });
-    if (highImpact && !ratedTargets.has('relation_assertion:' + assertion.id)) {
-      issue('credibility_missing_rating', 'A relation linked to a critical or high-priority Claim requires its own relation-specific credibility rating.', assertion.id, 'credibilityRatings');
-    }
-  }
-  for (const entity of ledger.entityIdentityAssessments ?? []) {
-    if (entity.status === 'ambiguous' && !ratedTargets.has('entity_identity:' + entity.id)) {
-      issue('credibility_missing_rating', 'An ambiguous entity-identity match requires its own credibility rating.', entity.id, 'credibilityRatings');
-    }
-  }
-
   const relationAssertionIds = new Set((ledger.relationAssertions ?? []).map((item) => item.id));
   const relationAssessmentById = new Map<string, RelationVerificationAssessment>();
   for (const assessment of ledger.relationAssessments ?? []) {
@@ -866,6 +849,23 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     else if (!sourceById.has(passage.sourceId)) issue('unknown_source', 'Evidence passage source is missing.', passage.id, 'passages.sourceId');
   }
 
+  if (ledger.status === 'completed') {
+    for (const link of ledger.evidenceLinks) {
+      if (link.relation === 'irrelevant') continue;
+      const passage = passageById.get(link.evidencePassageId);
+      const location = passage?.location;
+      const hasLocator = Boolean(location && (
+        location.page !== undefined || location.section?.trim() || location.paragraph !== undefined
+        || location.table?.trim() || location.figure?.trim() || location.locator?.trim()
+      ));
+      if (!passage || !location?.quote?.trim() || !hasLocator || !passage.text.includes(location.quote)) {
+        issue('evidence_passage_locator_missing',
+          'Evidence used in a completed audit must retain an exact inspected quote and a stable source locator.',
+          link.evidencePassageId, 'passages.location');
+      }
+    }
+  }
+
   for (const assessment of ledger.assessments) {
     if (ledger.status === 'completed' && (!assessment.actor?.id?.trim() || !assessment.actor?.name?.trim()
       || (assessment.actor.kind === 'model' && (!assessment.actor.provider || !assessment.actor.model)))) {
@@ -941,12 +941,28 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (!Number.isFinite(absoluteTolerance) || absoluteTolerance < 0
       || !Number.isFinite(relativeTolerance) || relativeTolerance < 0) {
       issue('numeric_check_invalid', 'Numeric tolerances must be finite and non-negative.', check.id, 'numericChecks');
-    } else if (Number.isFinite(check.reportedValue) && Number.isFinite(check.calculatedValue)) {
-      const difference = Math.abs(check.reportedValue - check.calculatedValue);
-      const withinTolerance = difference <= Math.max(absoluteTolerance, Math.abs(check.calculatedValue) * relativeTolerance);
-      if (check.passed !== withinTolerance) {
-        issue('numeric_check_result_mismatch', 'Numeric pass/fail flag does not match the recorded values and tolerances.', check.id, 'numericChecks.passed');
+      continue;
+    }
+    if (!check.operation) {
+      if (ledger.status === 'completed') {
+        issue('numeric_check_invalid', 'A completed numeric check must declare an allow-listed operation so its result can be recomputed.', check.id, 'numericChecks.operation');
       }
+      continue;
+    }
+    try {
+      const recomputed = calculateNumericOperation(check.operation, check.inputs);
+      if (!Number.isFinite(recomputed)
+        || Math.abs(recomputed - check.calculatedValue) > Math.max(1e-12, Math.abs(recomputed) * 1e-10)) {
+        issue('numeric_calculation_mismatch', 'Recorded calculatedValue does not match the deterministic result from operation and inputs.', check.id, 'numericChecks.calculatedValue');
+        continue;
+      }
+      const difference = Math.abs(check.reportedValue - recomputed);
+      const withinTolerance = difference <= Math.max(absoluteTolerance, Math.abs(recomputed) * relativeTolerance);
+      if (check.passed !== withinTolerance) {
+        issue('numeric_check_result_mismatch', 'Numeric pass/fail flag does not match the reported value, recomputed result and tolerances.', check.id, 'numericChecks.passed');
+      }
+    } catch (error) {
+      issue('numeric_check_invalid', error instanceof Error ? error.message : 'Numeric operation or inputs are invalid.', check.id, 'numericChecks.operation');
     }
   }
 

@@ -21,13 +21,19 @@ from fact_check_graph import (
 
 
 class FakeExtractor:
-    def extract(self, text):
+    def extract(self, text, claim_context=None):
         return ExtractedGraph(
             entities=[
                 Entity(name="NASA", type="ORGANIZATION", description="US space agency"),
                 Entity(name="Apollo 11", type="EVENT", description="Lunar mission"),
             ],
-            relations=[Relation(source="NASA", predicate="operated", target="Apollo 11")],
+            relations=[Relation(
+                source="NASA", source_type="ORGANIZATION",
+                predicate="operated",
+                target="Apollo 11", target_type="EVENT",
+                claim_ids=[item["id"] for item in (claim_context or [])],
+                source_quote=text,
+            )],
         )
 
 
@@ -60,8 +66,8 @@ def test_extract_validate_and_build_multidigraph():
 
     assert isinstance(graph, nx.MultiDiGraph)
     assert graph.number_of_edges() == 1
-    assert graph.edges["NASA", "Apollo 11", "doc-1:0:0"]["predicate"] == "operated"
-    assert graph.edges["NASA", "Apollo 11", "doc-1:0:0"]["assertion_status"] == "candidate"
+    assert graph.edges["ORGANIZATION::NASA", "EVENT::Apollo 11", "doc-1:0:0"]["predicate"] == "operated"
+    assert graph.edges["ORGANIZATION::NASA", "EVENT::Apollo 11", "doc-1:0:0"]["assertion_status"] == "candidate"
 
 
 def test_resolver_omissions_are_preserved_as_singletons():
@@ -74,8 +80,11 @@ def test_resolver_omissions_are_preserved_as_singletons():
         relations=[],
     )
     aliases, canonical = resolve_entity_clusters([document], IncompleteResolver())
-    assert aliases == {"NASA": "NASA", "ESA": "ESA"}
-    assert set(canonical) == {"NASA", "ESA"}
+    assert aliases == {
+        "ORGANIZATION\0NASA": "ORGANIZATION::NASA",
+        "ORGANIZATION\0ESA": "ORGANIZATION::ESA",
+    }
+    assert set(canonical) == {"ORGANIZATION::NASA", "ORGANIZATION::ESA"}
 
 
 def test_resolver_failure_preserves_all_entities():
@@ -85,8 +94,8 @@ def test_resolver_failure_preserves_all_entities():
         relations=[],
     )
     aliases, canonical = resolve_entity_clusters([document], FailingResolver())
-    assert aliases["NASA"] == "NASA"
-    assert "NASA" in canonical
+    assert aliases["ORGANIZATION\0NASA"] == "ORGANIZATION::NASA"
+    assert "ORGANIZATION::NASA" in canonical
 
 
 def test_invalid_relation_endpoint_is_rejected():
@@ -136,14 +145,17 @@ def test_relation_edge_retains_claim_and_source_location():
         quote,
         extraction_model="fake",
         claim_ids=["claim-1"],
+        claim_context=[{"id": "claim-1", "text": quote}],
         source_location={"page": 2, "paragraph": 4},
         source_quote=quote,
     )
     aliases, canonical = resolve_entity_clusters([document], FakeResolver())
     graph = build_graph([document], aliases, canonical)
-    edge = graph.edges["NASA", "Apollo 11", "doc-claim:0:0"]
+    edge = graph.edges["ORGANIZATION::NASA", "EVENT::Apollo 11", "doc-claim:0:0"]
     assert edge["claim_ids"] == ["claim-1"]
-    assert edge["source_location"] == {"page": 2, "paragraph": 4}
+    assert edge["source_location"] == {
+        "page": 2, "paragraph": 4, "quote_start_char": 0, "quote_end_char": len(quote)
+    }
     assert edge["source_quote"] == quote
 
 
@@ -177,9 +189,9 @@ def test_resolver_can_choose_a_canonical_name_not_present_as_a_surface_form():
 
     aliases, canonical = resolve_entity_clusters([document], CanonicalResolver())
     canonical_name = "United States National Aeronautics and Space Administration"
-    assert aliases["NASA"] == canonical_name
-    assert aliases["National Aeronautics and Space Administration"] == canonical_name
-    assert canonical[canonical_name]["type"] == "ORGANIZATION"
+    assert aliases["ORGANIZATION\0NASA"] == "ORGANIZATION::" + canonical_name
+    assert aliases["ORGANIZATION\0National Aeronautics and Space Administration"] == "ORGANIZATION::" + canonical_name
+    assert canonical["ORGANIZATION::" + canonical_name]["type"] == "ORGANIZATION"
 
 
 def test_graph_json_round_trip_preserves_parallel_directed_edges(tmp_path: Path):
@@ -210,8 +222,8 @@ def test_graph_json_round_trip_preserves_parallel_directed_edges(tmp_path: Path)
         for _, _, _, data in loaded.edges(keys=True, data=True)
     }
     assert predicates == {"owns", "supplies", "depends on"}
-    assert loaded.has_edge("A", "B")
-    assert loaded.has_edge("B", "A")
+    assert loaded.has_edge("ORGANIZATION::A", "ORGANIZATION::B")
+    assert loaded.has_edge("ORGANIZATION::B", "ORGANIZATION::A")
 
 
 def test_extraction_run_and_worker_provenance_survive_graph_snapshot(tmp_path: Path):
@@ -235,16 +247,99 @@ def test_extraction_run_and_worker_provenance_survive_graph_snapshot(tmp_path: P
     aliases, canonical = resolve_entity_clusters([document], FakeResolver())
     graph = build_graph([document], aliases, canonical)
 
-    edge = graph.edges["NASA", "Apollo 11", "doc-provenance:page-1-block-3:0"]
+    edge = graph.edges["ORGANIZATION::NASA", "EVENT::Apollo 11", "doc-provenance:page-1-block-3:0"]
     assert edge["content_hash"] == document.content_hash
     assert edge["extraction_run_id"] == "run-2026-11-29-001"
     assert edge["task_id"] == "audit-1:chunk:3"
     assert edge["worker_id"] == "chunk-extractor-3"
-    assert graph.nodes["NASA"]["source_mentions"][0]["source_quote"] == text
-    assert graph.nodes["NASA"]["source_mentions"][0]["exact_mentions"][0]["quote"] == "NASA"
-    assert graph.nodes["NASA"]["source_mentions"][0]["exact_mentions"][0]["start_char"] == 0
+    assert graph.nodes["ORGANIZATION::NASA"]["source_mentions"][0]["source_quote"] == text
+    assert graph.nodes["ORGANIZATION::NASA"]["source_mentions"][0]["exact_mentions"][0]["quote"] == "NASA"
+    assert graph.nodes["ORGANIZATION::NASA"]["source_mentions"][0]["exact_mentions"][0]["start_char"] == 0
 
     path = tmp_path / "lineage-graph.json"
     save_graph_json(graph, path)
     restored = load_graph_json(path)
-    assert restored.edges["NASA", "Apollo 11", "doc-provenance:page-1-block-3:0"]["prompt_version"] == "kg-extraction-v1"
+    assert restored.edges["ORGANIZATION::NASA", "EVENT::Apollo 11", "doc-provenance:page-1-block-3:0"]["prompt_version"] == "kg-extraction-v1"
+
+
+def test_same_surface_name_different_entity_types_remain_distinct():
+    document = DocumentGraph(
+        document_id="typed", chunk_id="0", extraction_model="fake",
+        entities=[
+            Entity(name="Jaguar", type="ORGANIZATION", description="Automaker"),
+            Entity(name="Jaguar", type="ARTIFACT", description="Aircraft"),
+            Entity(name="A", type="ORGANIZATION", description="Company A"),
+        ],
+        relations=[
+            Relation(
+                source="Jaguar", source_type="ORGANIZATION",
+                predicate="manufactures", target="A", target_type="ORGANIZATION",
+            ),
+            Relation(
+                source="Jaguar", source_type="ARTIFACT",
+                predicate="operated by", target="A", target_type="ORGANIZATION",
+            ),
+        ],
+    )
+    aliases, canonical = resolve_entity_clusters([document], FakeResolver())
+    graph = build_graph([document], aliases, canonical)
+    assert "ORGANIZATION::Jaguar" in graph
+    assert "ARTIFACT::Jaguar" in graph
+    assert graph.number_of_edges() == 2
+
+
+def test_ambiguous_relation_endpoint_requires_explicit_type():
+    graph = ExtractedGraph(
+        entities=[
+            Entity(name="Jaguar", type="ORGANIZATION", description="Automaker"),
+            Entity(name="Jaguar", type="ARTIFACT", description="Aircraft"),
+            Entity(name="A", type="ORGANIZATION", description="Company A"),
+        ],
+        relations=[Relation(source="Jaguar", predicate="owns", target="A")],
+    )
+    with pytest.raises(ValueError, match="source_type"):
+        validate_extracted_graph(graph)
+
+
+def test_relation_quote_must_be_exact_and_claim_mapping_must_be_explicit():
+    from fact_check_graph import extract_document
+
+    class InvalidRelationExtractor:
+        def extract(self, text, claim_context=None):
+            return ExtractedGraph(
+                entities=[
+                    Entity(name="NASA", type="ORGANIZATION", description="Agency"),
+                    Entity(name="Apollo 11", type="EVENT", description="Mission"),
+                ],
+                relations=[Relation(
+                    source="NASA", source_type="ORGANIZATION",
+                    predicate="operated",
+                    target="Apollo 11", target_type="EVENT",
+                    claim_ids=["unprovided-claim"],
+                    source_quote="NASA operated Apollo 11.",
+                )],
+            )
+
+    with pytest.raises(ValueError, match="unknown or unprovided Claim IDs"):
+        extract_document(
+            InvalidRelationExtractor(), "doc", "NASA operated Apollo 11.",
+            claim_context=[{"id": "claim-1", "text": "NASA operated Apollo 11."}],
+        )
+
+    class InvalidQuoteExtractor:
+        def extract(self, text, claim_context=None):
+            return ExtractedGraph(
+                entities=[
+                    Entity(name="NASA", type="ORGANIZATION", description="Agency"),
+                    Entity(name="Apollo 11", type="EVENT", description="Mission"),
+                ],
+                relations=[Relation(
+                    source="NASA", source_type="ORGANIZATION",
+                    predicate="operated",
+                    target="Apollo 11", target_type="EVENT",
+                    source_quote="NASA launched Apollo 11.",
+                )],
+            )
+
+    with pytest.raises(ValueError, match="exact substring"):
+        extract_document(InvalidQuoteExtractor(), "doc", "NASA operated Apollo 11.")

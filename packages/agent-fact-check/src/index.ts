@@ -29,6 +29,8 @@ export interface SourceLocation {
   paragraph?: number;
   table?: string;
   figure?: string;
+  /** Stable source-specific locator, e.g. URL fragment, API JSON path or dataset row/field. */
+  locator?: string;
   /** Exact source passage, not a model-generated summary. */
   quote: string;
 }
@@ -124,8 +126,14 @@ export interface CitationCheck {
     | 'does_not_support_claim' | 'indirect_citation' | 'unknown';
   note?: string;
 }
+export type NumericOperation =
+  | 'add' | 'subtract' | 'multiply' | 'divide'
+  | 'percentage_change' | 'percentage_point_change' | 'cagr';
+
 export interface NumericCheck {
   name: string;
+  /** Deterministic operation used to recompute the result from inputs. */
+  operation?: NumericOperation;
   reportedValue: number;
   calculatedValue: number;
   absoluteTolerance?: number;
@@ -209,6 +217,56 @@ export function calculatePercentageChange(previousValue: number, currentValue: n
   if (previousValue === 0) throw new RangeError('previousValue must not be zero.');
   return (currentValue - previousValue) / Math.abs(previousValue);
 }
+/**
+ * Recompute a numeric result from named inputs. This deliberately supports a
+ * small allow-list rather than interpreting model-generated formula strings.
+ */
+export function calculateNumericOperation(
+  operation: NumericOperation,
+  inputs: Record<string, number>,
+): number {
+  const required = (...names: string[]) => names.map((name) => {
+    const value = inputs[name];
+    if (!Number.isFinite(value)) throw new TypeError('Numeric input "' + name + '" must be finite.');
+    return value;
+  });
+  switch (operation) {
+    case 'add': {
+      const [left, right] = required('left', 'right');
+      return left + right;
+    }
+    case 'subtract': {
+      const [left, right] = required('left', 'right');
+      return left - right;
+    }
+    case 'multiply': {
+      const [left, right] = required('left', 'right');
+      return left * right;
+    }
+    case 'divide': {
+      const [numerator, denominator] = required('numerator', 'denominator');
+      if (denominator === 0) throw new RangeError('Numeric denominator must not be zero.');
+      return numerator / denominator;
+    }
+    case 'percentage_change': {
+      const [previous, current] = required('previous', 'current');
+      return calculatePercentageChange(previous, current);
+    }
+    case 'percentage_point_change': {
+      const [previous, current] = required('previous', 'current');
+      return current - previous;
+    }
+    case 'cagr': {
+      const [beginning, ending, periods] = required('beginning', 'ending', 'periods');
+      return calculateCagr(beginning, ending, periods);
+    }
+    default: {
+      const exhaustive: never = operation;
+      throw new TypeError('Unsupported numeric operation: ' + exhaustive);
+    }
+  }
+}
+
 /** Compares values using explicit absolute and/or relative tolerance. */
 export function compareNumericValues(input: {
   reportedValue: number;

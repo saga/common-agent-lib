@@ -54,7 +54,7 @@ test('rejects graph edges with endpoints outside the graph', () => {
   }), /unknown endpoint/);
 });
 
-test('does not invent missing source quotes or Claim mappings', () => {
+test('keeps incidental graph edges out of the Audit Ledger', () => {
   const assertions = relationAssertionsFromGraph({
     schema_version: 1,
     directed: true,
@@ -69,6 +69,23 @@ test('does not invent missing source quotes or Claim mappings', () => {
       chunk_id: 'chunk',
     }],
   });
-  assert.equal(assertions[0].sourceQuote, '');
-  assert.deepEqual(assertions[0].claimIds, []);
+  assert.deepEqual(assertions, []);
+});
+
+test('refuses to promote a Claim-linked graph edge without exact source provenance', () => {
+  assert.throws(() => relationAssertionsFromGraph({
+    schema_version: 1,
+    directed: true,
+    multigraph: true,
+    nodes: [{ id: 'A' }, { id: 'B' }],
+    edges: [{
+      source: 'A',
+      target: 'B',
+      key: 'k',
+      predicate: 'owns',
+      source_document: 'doc',
+      chunk_id: 'chunk',
+      claim_ids: ['claim-1'],
+    }],
+  }), /Claim-linked graph relations require an exact source quote and locator/);
 });

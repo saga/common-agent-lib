@@ -50,6 +50,6 @@ def test_entity_summary_uses_source_excerpts_and_graph_relations():
         profile_provenance={"provider": "anthropic", "model": "claude-sonnet-5-5", "prompt_version": "entity-profile-v1"},
     )
     assert profile.summary == "A profile"
-    assert graph.nodes["A"]["profile_source_documents"] == ["doc-1"]
-    assert graph.nodes["A"]["profile"]["key_facts"] == ["A owns B"]
-    assert graph.nodes["A"]["profile_provenance"]["model"] == "claude-sonnet-5-5"
+    assert graph.nodes["ORGANIZATION::A"]["profile_source_documents"] == ["doc-1"]
+    assert graph.nodes["ORGANIZATION::A"]["profile"]["key_facts"] == ["A owns B"]
+    assert graph.nodes["ORGANIZATION::A"]["profile_provenance"]["model"] == "claude-sonnet-5-5"

@@ -12,6 +12,7 @@ export interface SerializedGraphEdge {
   predicate: string;
   polarity?: 'affirmed' | 'negated';
   directional?: boolean;
+  single_valued?: boolean;
   value?: number;
   unit?: string;
   valid_from?: string;
@@ -54,23 +55,33 @@ export function relationAssertionsFromGraph(
   }
   const nodeIds = new Set(snapshot.nodes.map((node) => node.id));
   const ids = new Set<string>();
-  return snapshot.edges.map((edge) => {
+  return snapshot.edges.flatMap((edge) => {
     if (!nodeIds.has(edge.source) || !nodeIds.has(edge.target)) {
       throw new TypeError(`Graph edge has an unknown endpoint: ${edge.source} -> ${edge.target}`);
     }
     if (!edge.key || !edge.source_document || !edge.chunk_id || !edge.predicate) {
       throw new TypeError('Graph edge is missing its key, source document, chunk or predicate.');
     }
+    // Incidental graph edges stay in the graph snapshot; only Claim-mapped edges
+    // enter the audit Ledger. Once a Claim is named, provenance is mandatory.
+    if (!edge.claim_ids?.length) return [];
+    const hasSourceLocator = Boolean(edge.source_location && Object.keys(edge.source_location).length > 0);
+    if (!edge.source_quote?.trim() || !hasSourceLocator) {
+      throw new TypeError(
+        'Claim-linked graph relations require an exact source quote and locator before promotion.',
+      );
+    }
     const id = `${edge.source_document}:${edge.chunk_id}:${edge.key}`;
     if (ids.has(id)) throw new TypeError(`Duplicate graph relation assertion ID: ${id}`);
     ids.add(id);
-    return {
+    return [{
       id,
       subject: edge.source,
       predicate: edge.predicate,
       object: edge.target,
       ...(edge.polarity ? { polarity: edge.polarity } : {}),
       ...(edge.directional !== undefined ? { directional: edge.directional } : {}),
+      ...(edge.single_valued !== undefined ? { singleValued: edge.single_valued } : {}),
       ...(edge.value !== undefined ? { value: edge.value } : {}),
       ...(edge.unit ? { unit: edge.unit } : {}),
       ...(edge.valid_from ? { validFrom: edge.valid_from } : {}),
@@ -90,6 +101,6 @@ export function relationAssertionsFromGraph(
       ...(edge.model_version ? { modelVersion: edge.model_version } : {}),
       ...(edge.prompt_version ? { promptVersion: edge.prompt_version } : {}),
       ...(graphArtifactId ? { graphArtifactId } : {}),
-    };
+    }];
   });
 }
