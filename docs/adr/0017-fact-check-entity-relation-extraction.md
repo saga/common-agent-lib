@@ -30,7 +30,7 @@ Adopt the Cookbook as the implementation baseline, preserving its core shapes an
 
 The Cookbook is a graph-construction example, not an evidence-audit system. Add only the minimum extension needed to make its output auditable:
 
-- Attach document ID, chunk ID and content hash to each extraction result and preserve the raw structured result.
+- Attach document ID, chunk ID, content hash, and optional host-supplied Claim IDs, source location and exact source quote to each extraction result; copy this provenance onto graph edges and preserve the raw structured result. The quote is validated as an exact substring of the supplied chunk.
 - Keep source mentions and relation assertions traceable to the source chunk. Exact quote/span capture and Evidence Ledger linkage are a subsequent integration step; they must not be fabricated by the graph builder.
 - Treat extracted relations as candidate assertions, never as verified facts.
 - Preserve conflicting assertions and their provenance. Canonicalization may merge entity identities, but must not merge away distinct predicates, directions or source assertions.
