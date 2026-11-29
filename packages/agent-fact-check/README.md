@@ -13,7 +13,8 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 - Validate document audit ledgers deterministically: source-to-Claim coverage, research state, citation checks, evidence locators and numeric provenance.
 - Evaluate extraction, verdicts, evidence relations and audit completeness against human-authored cases without inventing a document-wide truth score.
 - Calculate common financial/statistical values with explicit tolerances.
-- Track source dependencies so copied reports are not counted as independent evidence.
+- Track search-result discovery, upstream source dependencies and explicit independence state so copied reports are not counted as independent evidence.
+- Reject Verdicts whose evidence links point only in the opposite direction, and require explicit reconciliation when a decisive Verdict retains material evidence on both sides.
 - Maintain a human-reviewed local Trust Sources directory with immutable content hashes, original provenance and append-only review revisions.
 - Select optional adversarial Challenger work for explicit requests or material unresolved risks; random sampling is opt-in and disabled by default.
 
@@ -21,7 +22,7 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 
 `LocalTrustSourceLibrary` stores reviewed source bytes and `metadata.json` sidecars in a host-selected local working directory. Each source has a SHA-256 content hash and append-only human review history; each review explicitly records `reviewerKind: human`. `snapshot()` pins the exact approved review revision; `toEvidenceSource()` creates an ordinary evidence-source record with a `trustSourceRef`. When used, copy `readContent()` bytes into the audit store as a `source_capture` artifact, set `EvidenceSource.artifactId`, and add the matching snapshot to `AuditLedger.trustedSources`. The trust level is a human-assigned reliance label, not a Claim verdict or a way to bypass passage-level verification. See [the local working-directory guide](../../docs/fact-check-trust-sources.md).
 
-The Challenger uses `collectChallengeCandidates()` to identify material targets, including active assumptions, causal Claims, selected relations, Trust Sources actually used and unresolved reasoning issues. Explicit user requests take priority. Random sampling is supported but disabled by default; the host must opt in and set a rate/cap. `challengeQuestionFrontier()` is for challenges that genuinely require prerequisite-aware user decisions, not routine factual searches. Each selected target can be assigned a fresh `challenge` work item. The audit ledger records the selection, decision tree, counter-searches, evidence and challenge outcome. It never changes a Trust Source's human review automatically.
+The Challenger uses `collectChallengeCandidates()` to identify eligible targets and `collectMaterialChallengeRisks()` to detect unresolved material disputes from current assessments/evidence. Pass returned risks to `selectChallengeTargets({ materialRisks })` to activate the separately recorded `material_risk` trigger. Explicit user requests take priority. Random sampling is supported but disabled by default; the host must opt in and set a rate/cap. An empty `derivedFrom` list does not imply that a source is independent. `challengeQuestionFrontier()` is for challenges that genuinely require prerequisite-aware user decisions, not routine factual searches. Each selected target can be assigned a fresh `challenge` work item. The audit ledger records the selection, decision tree, counter-searches, evidence and challenge outcome. It never changes a Trust Source's human review automatically.
 
 ## Entity and relation extraction
 
@@ -40,7 +41,7 @@ The Skill defines the investigation procedure; this package supplies the stable 
 
 ## Audit ledger validation
 
-The audit snapshot records an input mode: `document`, `standalone_claim` or `comparative_decision`. Standalone questions are frozen as exact text artifacts and use message locators; they do not require invented page metadata. Comparative decisions keep factual premises separate from value judgements and recommendations.
+The audit snapshot records an input mode: `document`, `standalone_claim` or `comparative_decision`. Standalone questions are frozen as exact text artifacts and use message locators; they do not require invented page metadata. Searches retain returned Source IDs, Sources link back to discovery searches, and lineage distinguishes verified independence, known dependency and unknown provenance. Completed Verdicts require immutable captures for the sources actually used. Comparative decisions keep factual premises separate from value judgements and recommendations.
 
 Credibility ratings are optional annotations. When present, the validator checks their six dimensions, assessor and evidence references. Missing ratings do not block an otherwise traceable completed audit. Ratings remain qualitative evidence-strength assessments, not truth probabilities.
 
