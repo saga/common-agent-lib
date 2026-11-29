@@ -103,7 +103,7 @@ export type AuditIssueCode =
   | 'citation_source_missing' | 'citation_source_unknown' | 'citation_access_overstated'
   | 'citation_identity_unresolved' | 'citation_locator_unverified'
   | 'citation_support_without_passage' | 'numeric_check_without_claim'
-  | 'numeric_check_missing_inputs' | 'numeric_check_invalid'
+  | 'numeric_check_missing_inputs' | 'numeric_check_invalid' | 'numeric_check_result_mismatch'
   | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp'\n  | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_passage_not_linked' | 'assessment_without_evidence'\n  | 'conflicting_evidence_missing_both_sides';
 
 export interface AuditValidationIssue {
@@ -199,7 +199,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (recordByClaim.has(record.claimId)) issue('duplicate_claim_record', 'Only one current audit record is allowed per Claim.', record.claimId, 'claimRecords');
     recordByClaim.set(record.claimId, record);
     for (const blockId of record.blockIds) {
-      if (!blockIds.has(blockId)) issue('unknown_block', 'Claim audit record refers to an unknown block.', blockId, 'claimRecords.blockIds');
+      if (!blockIds.has(blockId)) issue('unknown_block', 'Claim audit record refers to an unknown block.', blockId, 'claimRecords.blockIds');\n      else if (!ledger.blocks.find((x) => x.id === blockId)?.claimIds.includes(record.claimId)) issue('claim_block_mismatch', 'Claim audit record includes a block that does not link back to the Claim.', record.claimId, 'claimRecords.blockIds');
     }
     const assessment = assessmentByClaim.get(record.claimId);
     if (['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(record.status) && !assessment) {
@@ -226,7 +226,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       if (!claimIds.has(claimId)) issue('unknown_search_claim', 'Search record refers to an unknown Claim.', claimId, 'searches.claimIds');
     }
   }
-  for (const passage of ledger.passages) {
+  for (const source of ledger.sources) {\n    for (const parentId of source.derivedFrom) {\n      if (!sourceById.has(parentId)) issue('unknown_source', 'Source lineage refers to an unknown upstream source.', source.id, 'sources.derivedFrom');\n    }\n  }\n  for (const passage of ledger.passages) {
     if (!sourceById.has(passage.sourceId)) issue('unknown_source', 'Evidence passage refers to an unknown source.', passage.id, 'passages.sourceId');
     if (!passage.text.trim()) issue('unknown_passage', 'Evidence passage must contain inspected source text.', passage.id, 'passages.text');
   }
@@ -293,6 +293,18 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (Object.keys(check.inputs).length === 0) issue('numeric_check_missing_inputs', 'Numeric check must preserve its calculation inputs.', check.id, 'numericChecks.inputs');
     if (!check.formula.trim() || !Number.isFinite(check.reportedValue) || !Number.isFinite(check.calculatedValue)) {
       issue('numeric_check_invalid', 'Numeric check requires a formula and finite reported/calculated values.', check.id, 'numericChecks');
+    }
+    const absoluteTolerance = check.absoluteTolerance ?? 0;
+    const relativeTolerance = check.relativeTolerance ?? 0;
+    if (!Number.isFinite(absoluteTolerance) || absoluteTolerance < 0
+      || !Number.isFinite(relativeTolerance) || relativeTolerance < 0) {
+      issue('numeric_check_invalid', 'Numeric tolerances must be finite and non-negative.', check.id, 'numericChecks');
+    } else if (Number.isFinite(check.reportedValue) && Number.isFinite(check.calculatedValue)) {
+      const difference = Math.abs(check.reportedValue - check.calculatedValue);
+      const withinTolerance = difference <= Math.max(absoluteTolerance, Math.abs(check.calculatedValue) * relativeTolerance);
+      if (check.passed !== withinTolerance) {
+        issue('numeric_check_result_mismatch', 'Numeric pass/fail flag does not match the recorded values and tolerances.', check.id, 'numericChecks.passed');
+      }
     }
   }
 
