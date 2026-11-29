@@ -434,6 +434,10 @@ test('includes worker inputs, model identity and outputs in the audit ledger', (
       createdAt: '2026-11-29T11:00:00Z',
     }],
   };
+  ledger.artifacts!.push({
+    id: 'result-1', role: 'worker_output', uri: 's3://fact-check/audit-1/worker/result.json',
+    contentHash: 'result-hash', capturedAt: '2026-11-29T11:20:00Z',
+  });
   ledger.workExecutions = [{
     workItemId: 'audit-1:claim_verify:claim-1',
     worker: {
@@ -444,7 +448,7 @@ test('includes worker inputs, model identity and outputs in the audit ledger', (
     completedAt: '2026-11-29T11:20:00Z',
     status: 'completed',
     inputHashes: { 'claim-1': 'claim-hash' },
-    outputRefs: [{ id: 'result-1', kind: 'evidence', contentHash: 'result-hash' }],
+    outputRefs: [{ id: 'result-1', kind: 'worker_output', contentHash: 'result-hash' }],
   }];
   const result = validateAuditLedger(ledger);
   assert.equal(result.valid, true, JSON.stringify(result.issues));
