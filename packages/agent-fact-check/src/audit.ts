@@ -122,7 +122,7 @@ export type AuditIssueCode =
   | 'missing_block_locator' | 'missing_claim_source_text' | 'no_evidence_without_search'
   | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_passage_not_linked' | 'assessment_without_evidence'
   | 'conflicting_evidence_missing_both_sides'
-  | 'relation_assertion_missing_endpoint' | 'relation_assertion_missing_claim'
+  | 'relation_assertion_missing_endpoint' | 'relation_assertion_missing_claim' | 'relation_assertion_missing_provenance'
   | 'relation_assertion_unknown_claim' | 'relation_assertion_source_mismatch'
   | 'relation_assertion_quote_mismatch';
 
@@ -252,7 +252,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       issue('relation_assertion_missing_endpoint', 'Relation assertion requires subject, predicate and object.', assertion.id, 'relationAssertions');
     }
     if (!assertion.sourceDocumentId.trim() || !assertion.chunkId.trim() || !assertion.sourceQuote.trim()) {
-      issue('relation_assertion_missing_claim', 'Relation assertion requires source document, chunk and exact source quote.', assertion.id, 'relationAssertions');
+      issue('relation_assertion_missing_provenance', 'Relation assertion requires source document, chunk and exact source quote.', assertion.id, 'relationAssertions');
     }
     if (assertion.claimIds.length === 0) {
       issue('relation_assertion_missing_claim', 'Relation assertion must map to at least one original Claim.', assertion.id, 'relationAssertions.claimIds');
