@@ -193,9 +193,20 @@ export class SqliteFactCheckStore {
     const issues = validateConsistencyReview(run);
     if (issues.length) throw new TypeError('Consistency review validation failed: ' + issues.join(', '));
     for (const source of run.sourceAuditRevisions) {
-      const row = this.db.prepare('SELECT ledger_hash FROM audit_revisions WHERE audit_id = ? AND revision = ?').get(source.auditId, source.revision) as Record<string, unknown> | undefined;
+      const row = this.db.prepare('SELECT ledger_hash, ledger_json FROM audit_revisions WHERE audit_id = ? AND revision = ?').get(source.auditId, source.revision) as Record<string, unknown> | undefined;
       if (!row || row.ledger_hash !== source.ledgerHash) {
         throw new Error('Consistency review references a missing or changed source audit revision: ' + source.auditId + ':' + source.revision);
+      }
+    }
+    const sourceDocuments = new Map<string, string>();
+    for (const source of run.sourceAuditRevisions) {
+      const row = this.db.prepare('SELECT ledger_json FROM audit_revisions WHERE audit_id = ? AND revision = ?').get(source.auditId, source.revision) as Record<string, unknown>;
+      const ledger = JSON.parse(String(row.ledger_json)) as AuditLedger;
+      sourceDocuments.set(source.auditId, ledger.document.document.documentId);
+    }
+    for (const assertion of run.assertions) {
+      if (sourceDocuments.get(assertion.sourceAuditId) !== assertion.sourceDocumentId) {
+        throw new Error('Consistency assertion source document does not match its pinned audit revision: ' + assertion.id);
       }
     }
     const json = JSON.stringify(run);
