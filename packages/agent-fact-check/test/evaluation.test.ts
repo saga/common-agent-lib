@@ -47,6 +47,7 @@ test('reports missing observations and does not invent metrics for empty denomin
   assert.equal(report.overall.claimExtraction.recall.value, 0);
   assert.equal(report.overall.claimExtraction.precision.value, null);
   assert.equal(report.overall.verdictAccuracy.value, 0);
+  assert.equal(report.overall.highPriorityOmissionRate.value, 1);
   assert.equal(report.failures.some((x) => x.check === 'observation'), true);
 });
 
