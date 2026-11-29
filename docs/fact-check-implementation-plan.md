@@ -6,6 +6,8 @@
 ## 重要架构决策
 
 - [ADR 0017：采用 Anthropic Cookbook 的实体关系抽取流程](adr/0017-fact-check-entity-relation-extraction.md)。
+- [ADR 0018：来源溯源、可信度评级与隔离 Sub-agent](adr/0018-fact-check-provenance-credibility-and-workers.md)。
+- [可信度评级规则 v1.0](fact-check-credibility-rubric.md)。
 - 先采用 Python + Pydantic + NetworkX + JSON；不引入 SQLite/Neo4j。
 - Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。
 
@@ -87,6 +89,23 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [ ] 通过 canonical graph 发现跨文档重复关系、方向冲突、时间冲突和范围冲突。
 - [ ] 对关系冲突生成待核查项，不自动覆盖旧关系或直接判真伪。
 - [ ] 增加跨文档 relation consistency Gold Set 和回归评估。
+
+### P4 — Provenance、Credibility 与隔离 Sub-agent
+
+- [x] 可信度评级契约：Claim、RelationAssertion、Entity Identity 三种目标分别评级。
+- [x] 六个维度：source quality、evidence directness、independence、consistency、temporal relevance、scope match。
+- [x] 定性等级与版本化 Rubric；明确不是事实为真的概率，不做无依据的加权平均。
+- [x] 记录 assessor kind/id/name、provider/model/version、prompt/rule version、时间、理由、支持/反驳 passage 和已完成搜索记录。
+- [x] Entity identity resolution 单独记录，不把实体消歧成功误当成实体相关 Claim 为真。
+- [x] Audit Ledger Validator 校验评级目标、assessor、rubric、证据 passage 和搜索记录。
+- [x] 通用 Sub-agent Work Plan：按 document chunk、Claim、Relation、Entity 分配独立任务；冻结输入及 hash，默认不暴露 sibling outputs，不共享可变 context。
+- [x] Worker execution provenance：worker、provider/model/prompt/skill/runtime、输入 hash、输出引用、时间和状态。
+- [x] Python 图节点 mention 和关系 edge 保存 document/chunk/content hash、Claim、source location/quote、extraction run、task、worker、model 与 prompt lineage。
+- [ ] 宿主 runtime 实际启动隔离 worker，并将 WorkExecution 和 Audit Ledger 写入持久化存储；本 package 只定义契约和校验，不假装已执行 sub-agent。
+- [ ] 增加不同 Agent/模型间的评级一致性、校准数据与人工复核流程。
+- [ ] 对关系冲突和 Entity over-merge 建立人工复核队列。
+
+**验收边界：** 领域契约、Rubric、Python lineage 字段和基础测试已提交；GitHub Actions 仍需执行。Sub-agent 的真实上下文隔离必须由宿主 runtime 实现，不能仅靠 prompt 或 TypeScript 类型保证。
 
 ### P4 — 持久化扩展（按需）
 
