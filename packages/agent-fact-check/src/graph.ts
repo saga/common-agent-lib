@@ -15,6 +15,13 @@ export interface SerializedGraphEdge {
   claim_ids?: string[];
   source_quote?: string | null;
   source_location?: Record<string, string | number> | null;
+  content_hash?: string | null;
+  extraction_run_id?: string | null;
+  task_id?: string | null;
+  worker_id?: string | null;
+  extraction_model?: string | null;
+  model_version?: string | null;
+  prompt_version?: string | null;
 }
 
 export interface SerializedFactCheckGraph {
@@ -32,6 +39,7 @@ export interface SerializedFactCheckGraph {
  */
 export function relationAssertionsFromGraph(
   snapshot: SerializedFactCheckGraph,
+  graphArtifactId?: string,
 ): RelationAssertion[] {
   if (snapshot.schema_version !== 1 || snapshot.directed !== true || snapshot.multigraph !== true) {
     throw new TypeError('Unsupported Fact Check graph snapshot.');
@@ -58,6 +66,14 @@ export function relationAssertionsFromGraph(
       claimIds: edge.claim_ids ?? [],
       sourceQuote: edge.source_quote ?? '',
       ...(edge.source_location ? { sourceLocation: edge.source_location } : {}),
+      ...(edge.content_hash ? { contentHash: edge.content_hash } : {}),
+      ...(edge.extraction_run_id ? { extractionRunId: edge.extraction_run_id } : {}),
+      ...(edge.task_id ? { taskId: edge.task_id } : {}),
+      ...(edge.worker_id ? { workerId: edge.worker_id } : {}),
+      ...(edge.extraction_model ? { extractionModel: edge.extraction_model } : {}),
+      ...(edge.model_version ? { modelVersion: edge.model_version } : {}),
+      ...(edge.prompt_version ? { promptVersion: edge.prompt_version } : {}),
+      ...(graphArtifactId ? { graphArtifactId } : {}),
     };
   });
 }
