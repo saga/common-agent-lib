@@ -32,7 +32,7 @@
 - [x] 建立初始版本化 JSON 测试集，覆盖 citation、claim-support、extraction、numeric、lineage、temporal、scientific-method、audit-completeness；仍需扩充人工复核的真实来源快照。
 - [ ] 每个 Case 保存输入片段、gold Claims、gold Evidence/locators、预期机械检查和人工标注说明；不把搜索快照或模型输出当作唯一真值。
 - [x] 提供 Evaluation Case/Observation 契约、TS 离线指标函数和 CLI Runner。
-- [x] 计算 Claim extraction precision/recall、evidence relation accuracy、verdict accuracy、high-priority omission rate、audit-validation accuracy；citation 专项指标待补充。
+- [x] 计算 Claim extraction precision/recall、citation state accuracy、evidence relation accuracy、verdict accuracy、high-priority omission rate 和 audit-validation accuracy。
 - [ ] 对“来源真实但不支持 Claim”“Bot Wall”“二手来源重复转载”“过期产品状态”“百分比/百分点混淆”等高价值反例设置回归用例。
 - [ ] Python 可用于构造/清洗数据集和科学统计；最终测试入口保持 npm/Node 可执行。
 
