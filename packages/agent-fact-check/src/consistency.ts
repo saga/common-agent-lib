@@ -17,6 +17,7 @@ export interface ConsistencyAssertion {
   subject: string;
   predicate: string;
   object: string;
+  sourceAuditId: string;
   sourceDocumentId: string;
   sourceQuote: string;
   polarity?: 'affirmed' | 'negated';
@@ -182,6 +183,7 @@ function fromRelation(relation: RelationAssertion, sourceLineageIds: string[] = 
     subject: relation.subject,
     predicate: relation.predicate,
     object: relation.object,
+    sourceAuditId: ledger.auditId,
     sourceDocumentId: relation.sourceDocumentId,
     sourceQuote: relation.sourceQuote,
     ...(relation.polarity ? { polarity: relation.polarity } : {}),
@@ -245,9 +247,10 @@ export function validateConsistencyReview(run: ConsistencyReviewRun): string[] {
     }
   }
   for (const assertion of run.assertions) {
+    if (!sourceAuditIds.has(assertion.sourceAuditId)) issues.push('assertion_unknown_source_audit:' + assertion.id);
     if (assertionIds.has(assertion.id)) issues.push('duplicate_assertion:' + assertion.id);
     assertionIds.add(assertion.id);
-    if (!assertion.sourceDocumentId.trim() || !assertion.sourceQuote.trim()) issues.push('assertion_missing_source:' + assertion.id);
+    if (!assertion.sourceAuditId.trim() || !assertion.sourceDocumentId.trim() || !assertion.sourceQuote.trim()) issues.push('assertion_missing_source:' + assertion.id);
   }
   for (const finding of run.findings) {
     if (findingIds.has(finding.id)) issues.push('duplicate_finding:' + finding.id);
@@ -308,6 +311,7 @@ export function consistencyAssertionsFromLedgers(
           subject: claim.entities[0],
           predicate: metric.name,
           object: String(metric.value) + (metric.unit ? ' ' + metric.unit : ''),
+          sourceAuditId: ledger.auditId,
           sourceDocumentId: claim.document.documentId,
           sourceQuote: claim.location.quote,
           value: metric.value,
