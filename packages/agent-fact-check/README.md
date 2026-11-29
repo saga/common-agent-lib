@@ -1,6 +1,6 @@
 # @saga/agent-fact-check
 
-Provider-neutral domain contracts and deterministic helpers for checking factual claims against traceable evidence. This is a small library, not an Agent framework or hosted research service.
+Provider-neutral domain contracts and deterministic helpers for checking factual claims against traceable evidence, with SQLite persistence and isolated Copilot worker adapters in the same package. This is a small library, not an Agent framework or hosted research service.
 
 ## Responsibilities
 
@@ -81,7 +81,7 @@ const coverage = summarizeEvidenceCoverage(claims, assessments, evidenceLinks);
 
 ## Responsibility boundary
 
-The host application owns document parsing (including tables, figures, footnotes and page mapping), OCR, Claim extraction, search providers, source-specific APIs, crawling, citation resolution, agent scheduling, retries, budgets, human review, UI and retention policy. The same package includes a local SQLite + immutable filesystem Artifact adapter in `src/storage/sqlite.ts` (also exported as `@saga/agent-fact-check/sqlite`); use another Repository implementation for multi-host deployments.
+The host application owns document parsing (including tables, figures, footnotes and page mapping), OCR, Claim extraction, search providers, source-specific APIs, crawling, citation resolution, agent scheduling, retries, budgets, human review, UI and retention policy. The package supplies a local SQLite + immutable filesystem Artifact adapter in `src/storage/sqlite.ts` (also exported as `@saga/agent-fact-check/sqlite`); use another Repository implementation for multi-host deployments.
 
 This package owns stable domain contracts and pure deterministic helpers. It has no dependency on Copilot SDK, CodeBuddy SDK, LangChain, a search provider, database, embedding model or vector store.
 

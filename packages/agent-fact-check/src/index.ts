@@ -1,6 +1,7 @@
 /**
- * Provider-neutral domain contracts and deterministic helpers for evidence-based
- * fact checking. Search, parsing, LLM calls and persistence belong to the host.
+ * Core domain contracts and deterministic helpers for evidence-based fact checking.
+ * SQLite and Copilot adapters are exported from isolated modules; the host owns
+ * research orchestration, document parsing, tool policy and application workflow.
  */
 export type ClaimKind =
   | 'historical_fact' | 'statistical' | 'financial' | 'scientific'
