@@ -29,6 +29,19 @@ For each passage retain:
 
 Never fabricate a quotation from a summary. If only an abstract or snippet is available, label the limitation.
 
+For citations, retain separate results rather than one `valid` flag:
+
+| Check | Example outcomes | What it establishes |
+| --- | --- | --- |
+| Resolution | resolved / redirect / dead / not found | Whether the identifier or URL leads somewhere |
+| Identity | exact match / metadata mismatch / wrong work | Whether it is the work the document cites |
+| Access | full text / official record / abstract only / snippet only / blocked / paywalled | What content was actually inspected |
+| Integrity | current / corrected / superseded / retracted / unknown | Whether the inspected version has a known status issue |
+| Locator | located / locator mismatch / unavailable | Whether the cited page, table or section can be identified |
+| Claim support | supports / contradicts / qualifies / irrelevant / unresolved | Whether inspected content bears on the attached Claim |
+
+A blocked source is not a fabricated source. A resolved URL is not a verified citation. A metadata match is not claim support. Keep access limitations visible and leave the support assessment unresolved when the relevant content was not inspected.
+
 ## Relation versus verdict
 
 Evidence relations describe one passage's relationship to one claim. Verdicts describe the combined assessment of all relevant evidence. One supporting passage does not automatically make a claim supported; one contradictory passage does not automatically make it contradicted.
