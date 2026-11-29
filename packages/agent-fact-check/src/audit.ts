@@ -1,6 +1,6 @@
 import type {
   Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource, EvidenceRelation,
-  NumericCheck, VerificationAssessment,
+  NumericCheck, VerificationAssessment, ClaimCredibilityRating,
 } from './index.js';
 
 export type AuditBlockKind = 'paragraph' | 'table' | 'figure' | 'footnote' | 'heading' | 'reference' | 'other';
@@ -110,6 +110,7 @@ export interface AuditLedger {
   relationAssertions?: RelationAssertion[];
   /** Evidence links that support, contradict or qualify a specific graph relation. */
   relationEvidenceLinks?: RelationEvidenceLink[];
+  credibilityRatings?: ClaimCredibilityRating[];
   assessments: VerificationAssessment[];
   status: 'partial' | 'completed';
   createdAt: string;
@@ -135,7 +136,9 @@ export type AuditIssueCode =
   | 'relation_assertion_missing_endpoint' | 'relation_assertion_missing_claim' | 'relation_assertion_missing_provenance'
   | 'relation_assertion_unknown_claim' | 'relation_assertion_source_mismatch'
   | 'relation_assertion_quote_mismatch' | 'relation_evidence_unknown_assertion'
-  | 'relation_evidence_unknown_passage';
+  | 'relation_evidence_unknown_passage' | 'credibility_unknown_claim'
+  | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
+  | 'credibility_invalid_dimensions' | 'credibility_missing_evidence';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -186,6 +189,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.assessments, 'assessments');
   unique(ledger.relationAssertions ?? [], 'relationAssertions');
   unique(ledger.relationEvidenceLinks ?? [], 'relationEvidenceLinks');
+  unique(ledger.credibilityRatings ?? [], 'credibilityRatings');
 
   const claimIds = new Set(ledger.claims.map((x) => x.id));
   const blockIds = new Set(ledger.blocks.map((x) => x.id));
@@ -283,6 +287,27 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         && !claim.location.quote.includes(assertion.sourceQuote)) {
         issue('relation_assertion_quote_mismatch', 'Relation assertion quote must be traceable to the original Claim text or source quote.', assertion.id, 'relationAssertions.sourceQuote');
       }
+    }
+  }
+
+  for (const rating of ledger.credibilityRatings ?? []) {
+    if (!claimIds.has(rating.claimId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown Claim.', rating.id, 'credibilityRatings.claimId');
+    if (!rating.actor.id.trim() || !rating.actor.name.trim()
+      || (rating.actor.kind === 'model' && (!rating.actor.provider || !rating.actor.model))) {
+      issue('credibility_missing_actor', 'Credibility rating must identify the human, agent, model or rule that produced it.', rating.id, 'credibilityRatings.actor');
+    }
+    if (!rating.rationale.trim() || !rating.rubricVersion.trim()
+      || rating.interpretation !== 'evidence_strength_not_truth_probability') {
+      issue('credibility_missing_rationale', 'Credibility rating requires rationale, rubric version and explicit non-probability semantics.', rating.id, 'credibilityRatings');
+    }
+    const levels = ['very_high', 'high', 'moderate', 'low', 'insufficient'];
+    for (const [dimension, value] of Object.entries(rating.dimensions)) {
+      if (!levels.includes(value)) issue('credibility_invalid_dimensions', 'Unknown credibility dimension level.', rating.id, 'credibilityRatings.dimensions.' + dimension);
+    }
+    const passageIds = [...rating.supportingPassageIds, ...rating.contradictingPassageIds];
+    if (passageIds.length === 0) issue('credibility_missing_evidence', 'Credibility rating must reference inspected evidence passages.', rating.id, 'credibilityRatings');
+    for (const passageId of passageIds) {
+      if (!passageById.has(passageId)) issue('credibility_unknown_passage', 'Credibility rating refers to an unknown inspected passage.', rating.id, 'credibilityRatings');
     }
   }
 
