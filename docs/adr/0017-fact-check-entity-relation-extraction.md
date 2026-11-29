@@ -64,3 +64,16 @@ The first implementation also adopts the Cookbook's hub-entity summarization sta
 - Treat profiles and key facts as derived navigation/context, not as Evidence passages or verified facts. Every key fact still needs a source-level Claim/Evidence check before it can support a verdict.
 
 This adds the Cookbook's summarization stage without changing the core Entity, Relation, ExtractedGraph or MultiDiGraph model.
+
+
+## 2026-11-29 amendment: connect graph assertions to the Audit Ledger
+
+The first TypeScript integration keeps the graph model separate while making its assertions auditable:
+
+- `relationAssertionsFromGraph()` converts the Python NetworkX JSON edge format to TypeScript `RelationAssertion` records.
+- An assertion retains subject, predicate, object, source document/chunk, Claim IDs, exact source quote and parser location.
+- `AuditLedger` accepts optional `relationAssertions` and `relationEvidenceLinks`; the deterministic validator checks endpoints, Claim references, source-document identity, quote traceability, and evidence passage references.
+- Relation evidence links are separate from Claim evidence links. A source passage may support a Claim without necessarily supporting every extracted relation in that Claim.
+- Assertions without Claim IDs or exact source quotes remain validation failures; the bridge does not invent provenance.
+
+This is the minimum bridge between the Cookbook graph and the existing Fact Check audit model. It does not make graph extraction a truth verdict and does not add a new graph database.
