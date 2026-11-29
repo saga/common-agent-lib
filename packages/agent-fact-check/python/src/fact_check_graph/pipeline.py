@@ -1,0 +1,210 @@
+"""Anthropic Cookbook-style extraction, resolution and NetworkX graph assembly."""
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import networkx as nx
+
+from .adapters import EntityResolver, GraphExtractor
+from .models import (
+    Cluster,
+    DocumentGraph,
+    Entity,
+    EntityType,
+    ExtractionSnapshot,
+    ExtractedGraph,
+    ResolvedClusters,
+)
+from .prompts import EXTRACTION_PROMPT_VERSION
+
+
+def content_sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def extract_document(
+    extractor: GraphExtractor,
+    document_id: str,
+    text: str,
+    *,
+    chunk_id: str = "0",
+    extraction_model: str = "unspecified",
+) -> DocumentGraph:
+    """Run one joint structured extraction for one caller-supplied document chunk."""
+    extracted = extractor.extract(text)
+    validate_extracted_graph(extracted)
+    return DocumentGraph(
+        document_id=document_id,
+        chunk_id=chunk_id,
+        content_hash=content_sha256(text),
+        extraction_model=extraction_model,
+        entities=extracted.entities,
+        relations=extracted.relations,
+    )
+
+
+def validate_extracted_graph(graph: ExtractedGraph) -> None:
+    names = {entity.name for entity in graph.entities}
+    if len(names) != len(graph.entities):
+        raise ValueError("An extraction contains duplicate entity names.")
+    for relation in graph.relations:
+        if relation.source not in names or relation.target not in names:
+            raise ValueError(
+                f"Relation endpoint missing from extracted entities: "
+                f"{relation.source!r} -> {relation.target!r}"
+            )
+
+
+def resolve_entity_clusters(
+    documents: list[DocumentGraph],
+    resolver: EntityResolver,
+) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Resolve names by entity type; preserve omitted names and failures as singletons."""
+    grouped: dict[str, dict[str, str]] = {}
+    for document in documents:
+        for entity in document.entities:
+            grouped.setdefault(entity.type, {}).setdefault(entity.name, entity.description)
+
+    alias_to_canonical: dict[str, str] = {}
+    canonical_info: dict[str, dict[str, Any]] = {}
+
+    for entity_type, name_descriptions in grouped.items():
+        inputs = [
+            {"name": name, "description": description}
+            for name, description in name_descriptions.items()
+        ]
+        try:
+            resolved = resolver.resolve(entity_type, inputs)
+            clusters = _validated_clusters(resolved, set(name_descriptions))
+        except Exception:
+            # Cookbook's safe fallback: a failed resolution must never lose nodes.
+            clusters = [
+                Cluster(canonical=name, aliases=[name])
+                for name in name_descriptions
+            ]
+
+        for cluster in clusters:
+            canonical_info[cluster.canonical] = {
+                "type": entity_type,
+                "aliases": list(cluster.aliases),
+            }
+            for alias in cluster.aliases:
+                alias_to_canonical[alias] = cluster.canonical
+
+    return alias_to_canonical, canonical_info
+
+
+def _validated_clusters(
+    resolved: ResolvedClusters, input_names: set[str]
+) -> list[Cluster]:
+    seen: list[str] = []
+    for cluster in resolved.clusters:
+        if cluster.canonical not in cluster.aliases:
+            # Cookbook's canonical form is itself one of the aliases.
+            cluster = Cluster(
+                canonical=cluster.canonical,
+                aliases=[cluster.canonical, *cluster.aliases],
+            )
+        seen.extend(cluster.aliases)
+    unknown = set(seen) - input_names
+    duplicates = {name for name in seen if seen.count(name) > 1}
+    if unknown or duplicates:
+        raise ValueError(
+            f"Invalid resolver output (unknown={sorted(unknown)}, "
+            f"duplicates={sorted(duplicates)})."
+        )
+    # Explicitly preserve resolver omissions as singleton clusters.
+    missing = input_names - set(seen)
+    clusters = list(resolved.clusters)
+    clusters.extend(Cluster(canonical=name, aliases=[name]) for name in sorted(missing))
+    return clusters
+
+
+def build_graph(
+    documents: list[DocumentGraph],
+    alias_to_canonical: dict[str, str],
+    canonical_info: dict[str, dict[str, Any]],
+) -> nx.MultiDiGraph:
+    """Build a directed multigraph, preserving predicate and source provenance."""
+    graph = nx.MultiDiGraph()
+    for canonical, info in canonical_info.items():
+        graph.add_node(
+            canonical,
+            type=info["type"],
+            aliases=info["aliases"],
+            source_documents=[],
+            mention_count=0,
+        )
+
+    for document in documents:
+        for entity in document.entities:
+            canonical = alias_to_canonical[entity.name]
+            node = graph.nodes[canonical]
+            node["mention_count"] += 1
+            if document.document_id not in node["source_documents"]:
+                node["source_documents"].append(document.document_id)
+            descriptions = node.setdefault("descriptions", [])
+            if entity.description and entity.description not in descriptions:
+                descriptions.append(entity.description)
+
+        for index, relation in enumerate(document.relations):
+            source = alias_to_canonical[relation.source]
+            target = alias_to_canonical[relation.target]
+            graph.add_edge(
+                source,
+                target,
+                key=f"{document.document_id}:{document.chunk_id}:{index}",
+                predicate=relation.predicate,
+                source_document=document.document_id,
+                chunk_id=document.chunk_id,
+                assertion_status="candidate",
+            )
+    return graph
+
+
+def serialize_subgraph(graph: nx.MultiDiGraph, center: str, hops: int = 2) -> str:
+    """Serialize a bounded neighborhood as Cookbook-style triples."""
+    if center not in graph:
+        return ""
+    nodes = {center}
+    frontier = {center}
+    for _ in range(max(0, hops)):
+        next_frontier: set[str] = set()
+        for node in frontier:
+            next_frontier.update(graph.successors(node))
+            next_frontier.update(graph.predecessors(node))
+        frontier = next_frontier - nodes
+        nodes.update(frontier)
+    subgraph = graph.subgraph(nodes)
+    lines = [
+        f"({source}) --[{data['predicate']}]--> ({target})"
+        for source, target, _, data in subgraph.edges(keys=True, data=True)
+    ]
+    return "\n".join(sorted(lines))
+
+
+def make_snapshot(
+    documents: list[DocumentGraph],
+    *,
+    extractor: str,
+) -> ExtractionSnapshot:
+    return ExtractionSnapshot(
+        extractor=extractor,
+        prompt_version=EXTRACTION_PROMPT_VERSION,
+        documents=documents,
+    )
+
+
+def save_snapshot(snapshot: ExtractionSnapshot, path: str | Path) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(snapshot.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def load_snapshot(path: str | Path) -> ExtractionSnapshot:
+    return ExtractionSnapshot.model_validate_json(Path(path).read_text(encoding="utf-8"))
