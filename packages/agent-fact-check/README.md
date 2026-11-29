@@ -32,7 +32,15 @@ The Skill defines the investigation procedure; this package supplies the stable 
 
 Use `validateAuditLedger` after the Agent has assembled a result and before rendering or persisting it as a completed audit. The validator checks structural traceability and workflow completeness; it does not decide whether a Claim is true.
 
-Citation resolution, identity, access, integrity, locator and Claim support are separate fields. Optional `relationAssertions` preserve extracted graph edges with Claim/source provenance; `relationEvidenceLinks` attach inspected passages directly to individual relations. Use `relationAssertionsFromGraph()` to import the Python NetworkX JSON export. The validator rejects relation records that cannot be traced to a source Claim or inspected passage.
+Citation resolution, identity, access, integrity, locator and Claim support are separate fields. Optional `relationAssertions` preserve extracted graph edges with Claim/source provenance; `relationEvidenceLinks` attach inspected passages directly to individual relations. Use `relationAssertionsFromGraph()` to import the Python NetworkX JSON export. The validator rejects relation records that cannot be traced to a source Claim or inspected passage. Each extracted relation also needs its own research status and, when terminal, a separate relation verdict. Evidence passages must be linked directly to the relation; a completed document audit cannot leave relation checks open.
+
+## Relation verification and cross-document consistency
+
+Relation extraction only creates candidate assertions. `RelationAuditRecord` and `RelationVerificationAssessment` track each relation's research state, verdict, evidence, limitations and assessor independently from its source Claim.
+
+`compareCrossDocumentAssertions()` compares already-normalized assertions across documents. It distinguishes corroboration, opposite polarity, numeric disagreement, temporal/scope differences, shared upstream sources and incomplete context. It deliberately does not perform semantic entity matching, predicate inference, currency conversion or truth adjudication. Feed it canonical entity IDs, normalized predicates, explicit units/periods/scopes and source lineage from the host. Findings are review items, not automatic verdicts.
+
+`ConsistencyReviewRun` stores the assertion snapshot, exact source Audit revisions, findings and attributed resolutions. The SQLite adapter pins each review to the source ledger revision hashes.
 
 ## Credibility and assessor attribution
 
@@ -40,7 +48,7 @@ The optional `credibilityRatings` field records qualitative evidence strength fo
 
 ## Isolated worker contracts
 
-`createIsolatedWorkPlan()` creates per-chunk, per-Claim, per-relation or per-entity work items. Each has frozen input references and hashes; sibling outputs and mutable shared memory are disabled by default. `validateWorkExecutions()` checks execution coverage, input hashes and output provenance. The host runtime must still launch separate agent contexts/processes and persist execution records; these contracts alone do not enforce runtime isolation. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. A completed audit must reference an immutable original-document artifact whose hash matches the frozen snapshot; the host supplies storage and versioned artifact URIs. High-priority Claims can require a counter-evidence search.
+`createIsolatedWorkPlan()` creates per-chunk, per-Claim, per-relation or per-entity work items. Each has frozen input references and hashes; sibling outputs and mutable shared memory are disabled by default. `validateWorkExecutions()` checks execution coverage, input hashes and output provenance. The Copilot adapter is available as `@saga/agent-fact-check-worker-copilot` and creates a fresh Copilot Session for every work item. The host still owns scheduling, input resolution, prompt construction, permissions, retries, reduction and writing executions back to the ledger. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. A completed audit must reference an immutable original-document artifact whose hash matches the frozen snapshot; the host supplies storage and versioned artifact URIs. High-priority Claims can require a counter-evidence search.
 
 ```ts
 import { validateAuditLedger } from '@saga/agent-fact-check';
@@ -73,7 +81,7 @@ const coverage = summarizeEvidenceCoverage(claims, assessments, evidenceLinks);
 
 ## Responsibility boundary
 
-The host application owns document parsing (including tables, figures, footnotes and page mapping), OCR, Claim extraction, search providers, source-specific APIs, crawling, citation resolution, agent orchestration, retries, budgets, human review, persistence, UI and audit retention.
+The host application owns document parsing (including tables, figures, footnotes and page mapping), OCR, Claim extraction, search providers, source-specific APIs, crawling, citation resolution, agent scheduling, retries, budgets, human review, UI and retention policy. `@saga/agent-fact-check-store-sqlite` provides a local SQLite + immutable filesystem Artifact adapter; use another Repository adapter for multi-host deployments.
 
 This package owns stable domain contracts and pure deterministic helpers. It has no dependency on Copilot SDK, CodeBuddy SDK, LangChain, a search provider, database, embedding model or vector store.
 
