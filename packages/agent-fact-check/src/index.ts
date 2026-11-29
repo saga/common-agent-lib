@@ -142,9 +142,10 @@ export interface CredibilityDimensions {
   temporalRelevance: CredibilityLevel;
   scopeMatch: CredibilityLevel;
 }
-export interface ClaimCredibilityRating {
+export interface CredibilityRating {
   id: string;
-  claimId: string;
+  targetKind: 'claim' | 'relation_assertion' | 'entity_identity';
+  targetId: string;
   level: CredibilityLevel;
   dimensions: CredibilityDimensions;
   rationale: string;
