@@ -241,6 +241,8 @@ def test_extraction_run_and_worker_provenance_survive_graph_snapshot(tmp_path: P
     assert edge["task_id"] == "audit-1:chunk:3"
     assert edge["worker_id"] == "chunk-extractor-3"
     assert graph.nodes["NASA"]["source_mentions"][0]["source_quote"] == text
+    assert graph.nodes["NASA"]["source_mentions"][0]["exact_mentions"][0]["quote"] == "NASA"
+    assert graph.nodes["NASA"]["source_mentions"][0]["exact_mentions"][0]["start_char"] == 0
 
     path = tmp_path / "lineage-graph.json"
     save_graph_json(graph, path)
