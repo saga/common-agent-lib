@@ -39,6 +39,20 @@ export function createShanghaiAiClaimCase(input: {
     uri: 'fixture://shanghai-ai-claim/graph.json', contentHash: graphHash,
     capturedAt, storageProvider: 'test-fixture',
   };
+  const sourceSnapshotTexts: Record<string, string> = {
+    'source-ccdi': '中央政治局委员、上海市委书记陈吉宁涉嫌严重违纪违法，目前正接受中央纪委国家监委审查调查。',
+    'source-shanghai-gov': '市长：朱忠明',
+    'source-reuters': 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.',
+    'source-spp-chenliangyu': '支持上海市劳动和社会保障局违规贷给不法企业主和有关公司巨额社保基金',
+  };
+  const sourceCaptureArtifacts: AuditArtifactReference[] = Object.entries(sourceSnapshotTexts).map(([sourceId, text]) => ({
+    id: 'capture-' + sourceId,
+    role: 'source_capture',
+    uri: 'fixture://shanghai-ai-claim/' + sourceId + '.txt',
+    contentHash: sha256(new TextEncoder().encode(text)),
+    capturedAt,
+    storageProvider: 'test-fixture',
+  }));
   const actor = {
     kind: 'model' as const, id: 'openai-fact-check', name: 'Fact Check Research Model',
     provider: 'openai', model: 'GPT-6', modelVersion: 'GPT-6',
@@ -51,7 +65,7 @@ export function createShanghaiAiClaimCase(input: {
       inputMode: 'standalone_claim',
       contentHash: originalHash, capturedAt, artifactId: originalArtifact.id,
     },
-    artifacts: [originalArtifact, graphArtifact],
+    artifacts: [originalArtifact, graphArtifact, ...sourceCaptureArtifacts],
     blocks: [{
       id: 'block-1', kind: 'paragraph', locator: 'user message, sentence 1',
       textHash: originalHash, disposition: 'claim',
@@ -78,41 +92,53 @@ export function createShanghaiAiClaimCase(input: {
       relationIds: [relationId],
       query: '“上海市长落马是因为人工智能” 上海市长 落马 人工智能 传言 核实',
       surface: 'web-search', intent: 'support', searchedAt: capturedAt, status: 'completed',
+      resultSourceIds: ['source-ccdi', 'source-reuters'],
     }, {
       id: 'search-current-official', claimIds: ['claim-mayor-role', 'claim-ai-cause'],
       relationIds: [relationId],
       query: 'site:ccdi.gov.cn 陈吉宁 接受审查调查 2026年11月24日 上海市委书记',
       surface: 'official-government', intent: 'counter', searchedAt: capturedAt, status: 'completed',
+      resultSourceIds: ['source-ccdi', 'source-shanghai-gov'],
     }, {
       id: 'search-mayor-office', claimIds: ['claim-mayor-role'],
       query: 'site:shanghai.gov.cn 朱忠明 上海市市长 2026 11月 陈吉宁 调查',
       surface: 'official-government', intent: 'counter', searchedAt: capturedAt, status: 'completed',
+      resultSourceIds: ['source-shanghai-gov'],
     }, {
       id: 'search-historical-case', claimIds: ['claim-mayor-role'],
       query: '上海市长 陈良宇 落马 案件 原因 官方 调查 2006',
       surface: 'official-government', intent: 'independent', searchedAt: capturedAt, status: 'completed',
+      resultSourceIds: ['source-spp-chenliangyu'],
     }],
     sources: [{
       id: 'source-ccdi', title: '陈吉宁涉嫌严重违纪违法正接受中央纪委国家监委审查调查',
       uri: 'https://www.ccdi.gov.cn/toutiaon/202611/t20261124_524167.html',
       publisher: '中央纪委国家监委网站', sourceKind: 'primary',
       publishedAt: '2026-11-24T19:35:00+08:00', accessedAt: capturedAt, isPrimarySource: true, derivedFrom: [],
+      lineageStatus: 'verified_independent', discoveredBySearchIds: ['search-claim-ambiguity', 'search-current-official'],
+      contentHash: sha256(new TextEncoder().encode(sourceSnapshotTexts['source-ccdi'])), artifactId: 'capture-source-ccdi',
     }, {
       id: 'source-shanghai-gov', title: '朱忠明_上海市人民政府',
       uri: 'https://www.shanghai.gov.cn/zhuzhongming/index.html',
       publisher: '上海市人民政府', sourceKind: 'primary',
       accessedAt: capturedAt, isPrimarySource: true, derivedFrom: [],
+      lineageStatus: 'verified_independent', discoveredBySearchIds: ['search-current-official', 'search-mayor-office'],
+      contentHash: sha256(new TextEncoder().encode(sourceSnapshotTexts['source-shanghai-gov'])), artifactId: 'capture-source-shanghai-gov',
     }, {
       id: 'source-reuters', title: 'Downfall of Shanghai Party chief opens route to pinnacle of politics',
       uri: 'https://www.reuters.com/world/china/downfall-shanghai-party-chief-opens-route-pinnacle-politics-2026-11-27/',
       publisher: 'Reuters', sourceKind: 'news',
       publishedAt: '2026-11-27T00:00:00Z', accessedAt: capturedAt, isPrimarySource: false, derivedFrom: ['source-ccdi'],
+      lineageStatus: 'known_dependent', discoveredBySearchIds: ['search-claim-ambiguity'],
+      contentHash: sha256(new TextEncoder().encode(sourceSnapshotTexts['source-reuters'])), artifactId: 'capture-source-reuters',
     }, {
       id: 'source-spp-chenliangyu', title: '中央纪委负责人就查处陈良宇案答记者问',
       uri: 'https://www.spp.gov.cn/zdgz/200707/t20070730_27317.shtml',
       publisher: '中华人民共和国最高人民检察院', sourceKind: 'primary',
       publishedAt: '2007-07-30T00:00:00Z', accessedAt: capturedAt,
       isPrimarySource: true, derivedFrom: [],
+      lineageStatus: 'verified_independent', discoveredBySearchIds: ['search-historical-case'],
+      contentHash: sha256(new TextEncoder().encode(sourceSnapshotTexts['source-spp-chenliangyu'])), artifactId: 'capture-source-spp-chenliangyu',
     }],
     passages: [{
       id: 'passage-ccdi', sourceId: 'source-ccdi',
