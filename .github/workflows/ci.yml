@@ -93,3 +93,19 @@ jobs:
       - name: Build standalone binaries
         working-directory: whole/rust-agent
         run: cargo build --release --bins
+
+  fact-check-graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Fact Check graph extraction (Python)
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install graph package and test dependencies
+        working-directory: packages/agent-fact-check/python
+        run: python -m pip install -e ".[dev]"
+      - name: Run graph extraction tests
+        working-directory: packages/agent-fact-check/python
+        run: pytest
