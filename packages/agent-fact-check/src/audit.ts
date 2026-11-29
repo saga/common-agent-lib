@@ -20,6 +20,16 @@ export type CitationLocator = 'located' | 'mismatch' | 'unavailable' | 'not_appl
 export type CitationSupport =
   | 'supports' | 'contradicts' | 'qualifies' | 'irrelevant' | 'unresolved' | 'not_assessed';
 
+export interface AuditArtifactReference {
+  id: string;
+  role: 'original_document' | 'normalized_text' | 'parser_source_map' | 'source_capture' | 'extraction_snapshot' | 'graph_snapshot' | 'worker_output' | 'report';
+  uri: string;
+  contentHash: string;
+  capturedAt: string;
+  mediaType?: string;
+  storageProvider?: string;
+  versionId?: string;
+}
 export interface AuditDocumentSnapshot {
   document: Claim['document'];
   contentHash: string;
@@ -27,6 +37,8 @@ export interface AuditDocumentSnapshot {
   parser?: string;
   parserVersion?: string;
   sourceRevision?: string;
+  /** Immutable stored copy of the exact input revision. */
+  artifactId?: string;
 }
 export interface AuditDocumentBlock {
   id: string;
@@ -37,6 +49,7 @@ export interface AuditDocumentBlock {
   claimIds: string[];
   exclusionReason?: string;
   extractionWarning?: string;
+  artifactId?: string;
 }
 export interface ClaimAuditRecord {
   claimId: string;
@@ -114,6 +127,7 @@ export interface AuditLedger {
   relationEvidenceLinks?: RelationEvidenceLink[];
   credibilityRatings?: CredibilityRating[];
   entityIdentityAssessments?: EntityIdentityAssessment[];
+  artifacts?: AuditArtifactReference[];
   workPlan?: FactCheckWorkPlan;
   workExecutions?: FactCheckWorkExecution[];
   assessments: VerificationAssessment[];
@@ -145,7 +159,8 @@ export type AuditIssueCode =
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
   | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage'
-  | 'work_execution_invalid';
+  | 'work_execution_invalid' | 'unknown_artifact' | 'document_artifact_hash_mismatch'
+  | 'source_artifact_hash_mismatch' | 'completed_audit_missing_original_artifact';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -187,6 +202,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     }
   };
   unique(ledger.blocks, 'blocks');
+  unique(ledger.artifacts ?? [], 'artifacts');
   unique(ledger.claims, 'claims');
   unique(ledger.searches, 'searches');
   unique(ledger.sources, 'sources');
@@ -198,6 +214,26 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.relationEvidenceLinks ?? [], 'relationEvidenceLinks');
   unique(ledger.credibilityRatings ?? [], 'credibilityRatings');
   unique(ledger.entityIdentityAssessments ?? [], 'entityIdentityAssessments');
+
+  const artifactById = new Map((ledger.artifacts ?? []).map((x) => [x.id, x]));
+  if (ledger.document.artifactId) {
+    const artifact = artifactById.get(ledger.document.artifactId);
+    if (!artifact) issue('unknown_artifact', 'Document snapshot refers to an unknown stored artifact.', ledger.auditId, 'document.artifactId');
+    else if (artifact.contentHash !== ledger.document.contentHash) issue('document_artifact_hash_mismatch', 'Original document artifact hash differs from the frozen document hash.', ledger.auditId, 'document.artifactId');
+  }
+  if (ledger.status === 'completed' && !ledger.document.artifactId) {
+    issue('completed_audit_missing_original_artifact', 'A completed audit must retain an immutable artifact reference to the original document.', ledger.auditId, 'document.artifactId');
+  }
+  for (const block of ledger.blocks) {
+    if (block.artifactId && !artifactById.has(block.artifactId)) issue('unknown_artifact', 'Document block refers to an unknown stored artifact.', block.id, 'blocks.artifactId');
+  }
+  for (const source of ledger.sources) {
+    if (source.artifactId) {
+      const artifact = artifactById.get(source.artifactId);
+      if (!artifact) issue('unknown_artifact', 'Evidence source refers to an unknown stored artifact.', source.id, 'sources.artifactId');
+      else if (source.contentHash && artifact.contentHash !== source.contentHash) issue('source_artifact_hash_mismatch', 'Evidence source artifact hash differs from the source content hash.', source.id, 'sources.artifactId');
+    }
+  }
 
   const claimIds = new Set(ledger.claims.map((x) => x.id));
   const blockIds = new Set(ledger.blocks.map((x) => x.id));
