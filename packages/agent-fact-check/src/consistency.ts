@@ -204,7 +204,7 @@ export function compareCrossDocumentAssertions(
   return findings;
 }
 
-function fromRelation(relation: RelationAssertion, sourceLineageIds: string[] = []): ConsistencyAssertion {
+function fromRelation(relation: RelationAssertion, sourceAuditId: string, sourceLineageIds: string[] = []): ConsistencyAssertion {
   return {
     id: relation.id,
     targetKind: 'relation_assertion',
@@ -212,7 +212,7 @@ function fromRelation(relation: RelationAssertion, sourceLineageIds: string[] = 
     subject: relation.subject,
     predicate: relation.predicate,
     object: relation.object,
-    sourceAuditId: ledger.auditId,
+    sourceAuditId,
     sourceDocumentId: relation.sourceDocumentId,
     sourceQuote: relation.sourceQuote,
     ...(relation.polarity ? { polarity: relation.polarity } : {}),
@@ -231,7 +231,7 @@ export function consistencyAssertionsFromLedger(
   sourceLineageByDocument: Record<string, string[]> = {},
 ): ConsistencyAssertion[] {
   return (ledger.relationAssertions ?? []).map((relation) =>
-    fromRelation(relation, sourceLineageByDocument[relation.sourceDocumentId] ?? []));
+    fromRelation(relation, ledger.auditId, sourceLineageByDocument[relation.sourceDocumentId] ?? []));
 }
 
 export interface ConsistencySourceAuditRevision {
