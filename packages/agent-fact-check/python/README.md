@@ -44,13 +44,16 @@ For large documents, the caller supplies chunks and invokes `extract_document` o
 
 Implement `GraphExtractor.extract(text)` and `EntityResolver.resolve(entity_type, entities)`, or use `CallableGraphAdapter` when the provider can return the requested Pydantic schema. Keep provider-specific APIs outside the graph models and pipeline.
 
-## Entity summarization\n\nThe optional summarization pass follows the Cookbook's hub-node pattern. It pools caller-supplied source excerpts, adds incoming/outgoing graph relations, and returns `EntityProfile(summary, key_facts, time_range)`. The graph records which source documents were supplied. Profiles are navigation/context summaries, not evidence; verify every material key fact against the original source before using it in a verdict.\n\n## Snapshot and evaluation
+## Entity summarization\n\nThe optional summarization pass follows the Cookbook's hub-node pattern. It pools caller-supplied source excerpts, adds incoming/outgoing graph relations, and returns `EntityProfile(summary, key_facts, time_range)`. The graph records which source documents were supplied. Profiles are navigation/context summaries, not evidence; verify every material key fact against the original source before using it in a verdict. Use `summarize_hub_entities(graph, source_documents, adapter)` to reproduce the Cookbook's top-three hub-node pass.\n\n## Snapshot and evaluation
 
 ```python
 from fact_check_graph import make_snapshot, save_snapshot
 
 snapshot = make_snapshot([document], extractor="claude")
-save_snapshot(snapshot, "graph-snapshot.json")
+save_snapshot(snapshot, "extraction-snapshot.json")
+
+from fact_check_graph import save_graph_json
+save_graph_json(graph, "canonical-graph.json")
 ```
 
 Evaluate a snapshot against the human-authored seed set:
@@ -59,7 +62,7 @@ Evaluate a snapshot against the human-authored seed set:
 PYTHONPATH=src python scripts/evaluate.py graph-snapshot.json
 ```
 
-The evaluator reports entity, full-triple, endpoint/direction and predicate metrics. The seed set is a smoke-test fixture, not a representative benchmark. Replace or extend it only with human-reviewed gold labels. Model output must never be written back into gold data.
+`save_snapshot` stores raw per-chunk model outputs; `save_graph_json` stores the resolved directed multigraph, including parallel edges and provenance. The evaluator reports entity, full-triple, endpoint/direction and predicate metrics. The seed set is a smoke-test fixture, not a representative benchmark. Replace or extend it only with human-reviewed gold labels. Model output must never be written back into gold data.
 
 ## Trust boundary
 
