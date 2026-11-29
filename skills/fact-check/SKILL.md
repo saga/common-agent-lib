@@ -174,6 +174,6 @@ Read only the relevant reference when needed:
 
 ## Package boundary
 
-Use `@saga/agent-fact-check` for shared Claim, Evidence, CitationCheck, NumericCheck, VerificationAssessment and coverage contracts, plus deterministic numeric and source-dependency helpers.
+Use `@saga/agent-fact-check` for shared Claim, Evidence, CitationCheck, NumericCheck, VerificationAssessment and coverage contracts, plus deterministic numeric and source-dependency helpers. Build an `AuditLedger` and run `validateAuditLedger` before presenting an audit as complete. A validation failure keeps the audit partial and must be surfaced with its issue codes; do not let the Agent waive structural failures. For regression testing, compare Agent observations against human-authored cases with `evaluateFactCheckCases`; never tune against the same generated outputs used as the gold dataset.
 
 The host application remains responsible for parsing, OCR, extraction models, search and fetch tools, domain APIs, orchestration, retries, persistence, permissions, review UI and audit retention. Do not add provider-specific runtime dependencies to the domain package.
