@@ -100,7 +100,7 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] Audit Ledger Validator 校验评级目标、assessor、rubric、证据 passage 和搜索记录。
 - [x] 通用 Sub-agent Work Plan：按 document chunk、Claim、Relation、Entity 分配独立任务；冻结输入及 hash，默认不暴露 sibling outputs，不共享可变 context。
 - [x] Worker execution provenance：worker、provider/model/prompt/skill/runtime、输入 hash、输出引用、时间和状态。
-- [x] Python 图节点 mention 和关系 edge 保存 document/chunk/content hash、Claim、source location/quote、extraction run、task、worker、model 与 prompt lineage。
+- [x] Python 图节点 mention 和关系 edge 保存 document/chunk/content hash、Claim、source location/quote、extraction run、task、worker、model 与 prompt lineage；实体 surface form 通过代码匹配原文并保存 chunk-relative exact character spans。
 - [ ] 宿主 runtime 实际启动隔离 worker，并将 WorkExecution 和 Audit Ledger 写入持久化存储；本 package 只定义契约和校验，不假装已执行 sub-agent。
 - [ ] 增加不同 Agent/模型间的评级一致性、校准数据与人工复核流程。
 - [ ] 对关系冲突和 Entity over-merge 建立人工复核队列。
