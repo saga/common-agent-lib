@@ -113,12 +113,8 @@ def _validated_clusters(
     duplicates: set[str] = set()
     for cluster in resolved.clusters:
         aliases = list(cluster.aliases)
-        if cluster.canonical not in aliases:
-            if cluster.canonical not in input_names:
-                raise ValueError(
-                    f"Canonical name {cluster.canonical!r} is not one of the input names."
-                )
-            aliases.append(cluster.canonical)
+        if not aliases:
+            raise ValueError(f"Resolver cluster {cluster.canonical!r} has no aliases.")
         for alias in aliases:
             if alias in seen:
                 duplicates.add(alias)
