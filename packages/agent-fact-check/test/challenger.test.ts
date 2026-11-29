@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   challengeQuestionFrontier,
   collectChallengeCandidates,
+  collectMaterialChallengeRisks,
   isChallengeRequested,
   selectChallengeTargets,
   validateChallengeQuestionTree,
@@ -188,6 +189,58 @@ test('adds material suspected or substantiated reasoning issues to Challenger ca
   assert.ok(candidates.some((target) => target.kind === 'reasoning_issue' && target.id === 'reasoning-causal-1'));
 });
 
+
+test('automatically challenges unresolved critical causal Claims', () => {
+  const causalClaim = {
+    id: 'claim-sap-ai-cause',
+    document: { documentId: 'doc-sap', title: 'SAP restructuring report' },
+    text: 'AI automation directly caused the reported 10,000 job cuts.',
+    kind: 'causal' as const,
+    priority: 'critical' as const,
+    checkability: 'medium' as const,
+    location: { quote: 'AI automation directly caused the reported 10,000 job cuts.' },
+    entities: ['SAP', 'AI'], citationMarkers: [],
+  };
+  const input = {
+    claims: [causalClaim],
+    sources: [],
+    passages: [],
+    evidenceLinks: [],
+    claimRecords: [{
+      claimId: causalClaim.id, blockIds: ['block-1'], status: 'completed' as const,
+      counterEvidenceSearchRequired: true,
+    }],
+    assessments: [{
+      id: 'assessment-ai-cause', claimId: causalClaim.id, verdict: 'unverifiable' as const,
+      summary: 'No evidence ties AI automation to the full reported number.',
+      reasoning: 'The CFO described potential productivity effects but no role-level plan.',
+      evidencePassageIds: [], limitations: ['No specific mapping to the reported job total.'],
+      checkedAt: '2026-11-29T12:00:00Z', mode: 'current' as const,
+      confidence: 'medium' as const,
+    }],
+  };
+  const risks = collectMaterialChallengeRisks(input);
+  assert.equal(risks.length, 1);
+  const candidates = collectChallengeCandidates(input);
+  const selection = selectChallengeTargets({
+    auditId: 'audit-sap-risk', targets: candidates, materialRisks: risks,
+    sampleRate: 0, decidedAt: '2026-11-29T12:05:00Z',
+  });
+  assert.equal(selection.trigger, 'material_risk');
+  assert.equal(selection.decisions.filter((item) => item.selected).length, 1);
+  assert.match(selection.decisions[0].riskReason ?? '', /alternative explanations/);
+});
+
+test('explicit opt-out overrides automatic material-risk selection', () => {
+  const target = { kind: 'claim' as const, id: 'claim-risk' };
+  const selection = selectChallengeTargets({
+    auditId: 'audit-risk-disabled', prompt: '不要挑战这次核查', targets: [target],
+    materialRisks: [{ target, severity: 'critical', reason: 'Conflicting evidence.' }],
+    sampleRate: 1,
+  });
+  assert.equal(selection.trigger, 'disabled_by_user');
+  assert.equal(selection.decisions[0].selected, false);
+});
 
 test('does not select random Challenger targets unless the host opts in', () => {
   const result = selectChallengeTargets({
