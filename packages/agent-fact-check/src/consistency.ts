@@ -91,7 +91,6 @@ export function compareCrossDocumentAssertions(
     const key = [
       normalizeConsistencyKey(item.subject),
       normalizeConsistencyKey(item.predicate),
-      normalizeConsistencyKey(item.object),
     ].join('|');
     const group = groups.get(key) ?? [];
     group.push(item);
@@ -104,6 +103,9 @@ export function compareCrossDocumentAssertions(
         const a = group[i];
         const b = group[j];
         if (a.sourceDocumentId === b.sourceDocumentId) continue;
+        const sameObject = normalizeConsistencyKey(a.object) === normalizeConsistencyKey(b.object);
+        const numericComparison = a.value !== undefined && b.value !== undefined;
+        if (!sameObject && !numericComparison) continue;
         const pairKey = [a.id, b.id].sort().join('|');
         if (seen.has(pairKey)) continue;
         seen.add(pairKey);
@@ -115,6 +117,11 @@ export function compareCrossDocumentAssertions(
           continue;
         }
 
+        if (a.period !== b.period) {
+          findings.push(makeFinding(a.period && b.period ? 'temporal_difference' : 'context_incomplete', a, b,
+            a.period && b.period ? 'The assertions refer to different reporting periods.' : 'Reporting-period metadata is missing on one assertion.'));
+          continue;
+        }
         const sameScope = normalizeConsistencyKey(a.scope ?? '') === normalizeConsistencyKey(b.scope ?? '');
         if (!sameScope) {
           findings.push(makeFinding('scope_difference', a, b,
@@ -139,14 +146,16 @@ export function compareCrossDocumentAssertions(
             'The same normalized assertion is affirmed in one document and negated in another.'));
           continue;
         }
-        if (a.value !== undefined && b.value !== undefined
-          && normalizeConsistencyKey(a.unit ?? '') === normalizeConsistencyKey(b.unit ?? '')
-          && a.value !== b.value) {
+        if (numericComparison && normalizeConsistencyKey(a.unit ?? '') !== normalizeConsistencyKey(b.unit ?? '')) {
+          findings.push(makeFinding('context_incomplete', a, b, 'Numeric assertions use different or incomplete units and cannot be compared safely.'));
+          continue;
+        }
+        if (numericComparison && a.value !== b.value) {
           findings.push(makeFinding('numeric_conflict', a, b,
             'The same normalized assertion reports different values with matching units and scope. Check period, rounding and source definitions before deciding.'));
           continue;
         }
-        if (a.polarity && b.polarity && a.polarity === b.polarity) {
+        if (sameObject && a.polarity && b.polarity && a.polarity === b.polarity) {
           findings.push(makeFinding('corroborates', a, b,
             'Both documents make the same normalized assertion. Source independence still requires separate review.'));
         } else {
