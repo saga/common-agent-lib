@@ -212,3 +212,37 @@ def test_graph_json_round_trip_preserves_parallel_directed_edges(tmp_path: Path)
     assert predicates == {"owns", "supplies", "depends on"}
     assert loaded.has_edge("A", "B")
     assert loaded.has_edge("B", "A")
+
+
+def test_extraction_run_and_worker_provenance_survive_graph_snapshot(tmp_path: Path):
+    from fact_check_graph import extract_document, load_graph_json, save_graph_json
+
+    text = "NASA operated Apollo 11."
+    document = extract_document(
+        FakeExtractor(), "doc-provenance", text,
+        chunk_id="page-1-block-3",
+        extraction_model="claude-haiku-5-5",
+        provider="anthropic",
+        model_version="claude-haiku-5-5",
+        prompt_version="kg-extraction-v1",
+        extraction_run_id="run-2026-11-29-001",
+        task_id="audit-1:chunk:3",
+        worker_id="chunk-extractor-3",
+        claim_ids=["claim-42"],
+        source_location={"page": 1, "paragraph": 3},
+        source_quote=text,
+    )
+    aliases, canonical = resolve_entity_clusters([document], FakeResolver())
+    graph = build_graph([document], aliases, canonical)
+
+    edge = graph.edges["NASA", "Apollo 11", "doc-provenance:page-1-block-3:0"]
+    assert edge["content_hash"] == document.content_hash
+    assert edge["extraction_run_id"] == "run-2026-11-29-001"
+    assert edge["task_id"] == "audit-1:chunk:3"
+    assert edge["worker_id"] == "chunk-extractor-3"
+    assert graph.nodes["NASA"]["source_mentions"][0]["source_quote"] == text
+
+    path = tmp_path / "lineage-graph.json"
+    save_graph_json(graph, path)
+    restored = load_graph_json(path)
+    assert restored.edges["NASA", "Apollo 11", "doc-provenance:page-1-block-3:0"]["prompt_version"] == "kg-extraction-v1"
