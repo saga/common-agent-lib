@@ -64,7 +64,7 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] Python 子包及 Pydantic `Entity`、`Relation`、`ExtractedGraph`、`Cluster`、`ResolvedClusters`，核心 Schema 对齐 Cookbook。
 - [x] Claude adapter：使用 `messages.parse()` 和 Cookbook 风格 structured output prompts。
 - [x] 非 Claude `CallableGraphAdapter`：复用同一 Pydantic Schema，provider-specific JSON Schema/tool calling 留在适配层。
-- [x] 每个调用方提供的 document chunk 独立联合抽取实体和关系，保存 document/chunk/content hash/model 元数据。
+- [x] 每个调用方提供的 document chunk 独立联合抽取实体和关系，保存 document/chunk/content hash/model 元数据；可选关联 Claim IDs、原文 quote 和 parser source location，并复制到 graph edges。
 - [x] 按 Entity Type 执行 LLM cluster resolution；验证 cluster 覆盖，漏项补 singleton，异常回退不丢节点。
 - [x] alias-to-canonical 映射和 NetworkX MultiDiGraph，保留方向、predicate、source document 和 chunk。
 - [x] Cookbook 风格 hub-node summarization：`EntityProfile`、`TimeRange`，结合来源文档 excerpts 和图邻居关系生成 profile，并记录 profile 来源文档。
