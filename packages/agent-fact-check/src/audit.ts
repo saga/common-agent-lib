@@ -196,6 +196,7 @@ export type AuditIssueCode =
   | 'relation_assessment_unknown_assertion' | 'relation_assessment_unknown_passage'
   | 'relation_assessment_passage_not_linked' | 'relation_assessment_missing_actor'
   | 'relation_audit_unknown_assertion' | 'duplicate_relation_audit_record' | 'relation_no_evidence_without_search'
+  | 'relation_assessment_without_evidence' | 'relation_assessment_verdict_evidence_mismatch'
   | 'credibility_unknown_claim'
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
@@ -485,6 +486,20 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (!relationAssertionIds.has(assessment.relationAssertionId)) issue('relation_assessment_unknown_assertion', 'Relation assessment refers to an unknown assertion.', assessment.id, 'relationAssessments.relationAssertionId');
     if (!assessment.actor.id.trim() || !assessment.actor.name.trim() || (assessment.actor.kind === 'model' && (!assessment.actor.provider || !assessment.actor.model))) {
       issue('relation_assessment_missing_actor', 'Relation assessment must identify its assessor.', assessment.id, 'relationAssessments.actor');
+    }
+    const relationLinks = (ledger.relationEvidenceLinks ?? []).filter((x) => x.relationAssertionId === assessment.relationAssertionId);
+    if (['supported', 'partially_supported', 'contradicted', 'outdated', 'misleading'].includes(assessment.verdict)
+      && assessment.evidencePassageIds.length === 0) {
+      issue('relation_assessment_without_evidence', 'An evidence-based relation verdict requires at least one inspected passage.', assessment.id, 'relationAssessments.evidencePassageIds');
+    }
+    if (assessment.verdict === 'supported' && !relationLinks.some((x) => x.relation === 'supports')) {
+      issue('relation_assessment_verdict_evidence_mismatch', 'A supported relation verdict requires a supporting relation-evidence link.', assessment.id, 'relationAssessments.verdict');
+    }
+    if (assessment.verdict === 'contradicted' && !relationLinks.some((x) => x.relation === 'contradicts')) {
+      issue('relation_assessment_verdict_evidence_mismatch', 'A contradicted relation verdict requires a contradicting relation-evidence link.', assessment.id, 'relationAssessments.verdict');
+    }
+    if (assessment.verdict === 'partially_supported' && !relationLinks.some((x) => x.relation === 'supports')) {
+      issue('relation_assessment_verdict_evidence_mismatch', 'A partially supported relation verdict requires at least one supporting relation-evidence link.', assessment.id, 'relationAssessments.verdict');
     }
     for (const passageId of assessment.evidencePassageIds) {
       if (!passageById.has(passageId)) issue('relation_assessment_unknown_passage', 'Relation assessment refers to an unknown passage.', assessment.id, 'relationAssessments.evidencePassageIds');
