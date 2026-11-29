@@ -28,7 +28,7 @@ The Skill defines the investigation procedure; this package supplies the stable 
 
 Use `validateAuditLedger` after the Agent has assembled a result and before rendering or persisting it as a completed audit. The validator checks structural traceability and workflow completeness; it does not decide whether a Claim is true.
 
-Citation resolution, identity, access, integrity, locator and Claim support are separate fields. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. High-priority Claims can require a counter-evidence search.
+Citation resolution, identity, access, integrity, locator and Claim support are separate fields. Optional `relationAssertions` preserve extracted graph edges with Claim/source provenance; `relationEvidenceLinks` attach inspected passages directly to individual relations. Use `relationAssertionsFromGraph()` to import the Python NetworkX JSON export. The validator rejects relation records that cannot be traced to a source Claim or inspected passage. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. High-priority Claims can require a counter-evidence search.
 
 ```ts
 import { validateAuditLedger } from '@saga/agent-fact-check';
