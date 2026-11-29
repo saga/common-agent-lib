@@ -148,6 +148,22 @@ Before finalizing, check that:
 
 Report claim-level findings with original quote, location, verdict, concise rationale, supporting and contradicting evidence, source quality/independence, numeric or method checks, limitations and suggested correction. Summarize coverage counts, not a document-wide truth percentage. Make extraction gaps and unverified claims visible.
 
+## Document audit and completeness
+
+For document-level audits, follow the [audit ledger and completeness protocol](references/audit-ledger-and-completeness.md). In particular:
+
+- Freeze the input revision and retain its content hash and source-to-text locators.
+- Account for every material paragraph or structured block with Claim links or an explicit exclusion reason.
+- Treat check-worthiness as prioritization, not permission to silently drop claims.
+- Run inexpensive deterministic checks early, but do not let a fast path replace deeper verification for consequential claims.
+- Keep citation resolution, identity, access, integrity, locator and claim support as separate checks.
+- Keep workflow status (not started, in progress, blocked, complete) separate from the factual verdict.
+- A partial audit must remain partial; expose extraction gaps, access failures and unchecked Claims.
+- Recompute document-internal arithmetic independently and retain formulas, inputs, units and tolerances.
+- Validate the audit ledger before rendering. A verdict without traceable inspected evidence is not a completed evidence-backed finding.
+
+Do not introduce a weighted document truth score. Report the actual coverage counts and findings.
+
 ## Domain-specific guidance
 
 Read only the relevant reference when needed:
