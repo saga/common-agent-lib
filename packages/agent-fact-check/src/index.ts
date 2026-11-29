@@ -63,6 +63,7 @@ export interface EvidenceSource {
   /** Period or point-in-time described by the evidence. */
   validTime?: string;
   contentHash?: string;
+  artifactId?: string;
   language?: string;
   isPrimarySource: boolean;
   /** Known parent/source IDs, to detect copied or dependent evidence. */
