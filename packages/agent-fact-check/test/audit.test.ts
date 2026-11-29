@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  validateAuditLedger,
+  type AuditLedger,
+  type Claim,
+  type VerificationAssessment,
+} from '../src/index.js';
+
+const claim: Claim = {
+  id: 'claim-1',
+  document: { documentId: 'doc-1', title: 'Example report', contentHash: 'sha256:doc' },
+  text: 'Revenue increased by 20%.',
+  kind: 'financial',
+  priority: 'critical',
+  checkability: 'high',
+  location: { paragraph: 1, quote: 'Revenue increased by 20%.' },
+  entities: ['Example Corp'],
+  citationMarkers: [],
+};
+const assessment: VerificationAssessment = {
+  id: 'assessment-1',
+  claimId: 'claim-1',
+  verdict: 'supported',
+  summary: 'The inspected filing supports the reported increase.',
+  reasoning: 'The reported figures reconcile with the filing.',
+  evidencePassageIds: ['passage-1'],
+  limitations: [],
+  checkedAt: '2026-11-29T12:00:00Z',
+  mode: 'historical',
+  confidence: 'high',
+};
+function baseLedger(): AuditLedger {
+  return {
+    schemaVersion: 1,
+    auditId: 'audit-1',
+    document: {
+      document: { documentId: 'doc-1', title: 'Example report' },
+      contentHash: 'sha256:doc',
+      capturedAt: '2026-11-29T11:00:00Z',
+    },
+    blocks: [{
+      id: 'block-1', kind: 'paragraph', locator: 'page 1, paragraph 1',
+      disposition: 'claim', claimIds: ['claim-1'],
+    }],
+    claims: [claim],
+    claimRecords: [{
+      claimId: 'claim-1', blockIds: ['block-1'], status: 'completed',
+      counterEvidenceSearchRequired: false,
+    }],
+    searches: [],
+    sources: [{
+      id: 'source-1', title: 'Annual filing', uri: 'https://example.org/filing',
+      sourceKind: 'audited_financial', accessedAt: '2026-11-29T11:30:00Z',
+      isPrimarySource: true, derivedFrom: [],
+    }],
+    passages: [{
+      id: 'passage-1', sourceId: 'source-1',
+      text: 'Revenue increased from 100 to 120 million.',
+      location: { page: 10, quote: 'Revenue increased from 100 to 120 million.' },
+    }],
+    evidenceLinks: [{
+      claimId: 'claim-1', evidencePassageId: 'passage-1',
+      relation: 'supports', rationale: 'The values reconcile.',
+      directness: 'direct',
+    }],
+    citations: [],
+    numericChecks: [{
+      id: 'numeric-1', claimId: 'claim-1', name: 'Revenue growth',
+      reportedValue: 0.2, calculatedValue: 0.2, formula: '(120-100)/100',
+      inputs: { previous: 100, current: 120 }, passed: true,
+    }],
+    assessments: [assessment],
+    status: 'completed',
+    createdAt: '2026-11-29T11:00:00Z',
+    completedAt: '2026-11-29T12:00:00Z',
+  };
+}
+
+test('accepts a complete traceable audit ledger', () => {
+  const result = validateAuditLedger(baseLedger());
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+  assert.equal(result.summary.completedClaims, 1);
+});
+
+test('rejects claims that are not mapped to document content', () => {
+  const ledger = baseLedger();
+  ledger.blocks[0].claimIds = [];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'missing_block_coverage'));
+});
+
+test('requires a reason when content is excluded or unreadable', () => {
+  const ledger = baseLedger();
+  ledger.blocks[0].disposition = 'excluded';
+  ledger.blocks[0].claimIds = [];
+  ledger.blocks[0].exclusionReason = '';
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'missing_exclusion_reason'));
+});
+
+test('does not allow a completed claim without an assessment', () => {
+  const ledger = baseLedger();
+  ledger.assessments = [];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'completed_without_assessment'));
+});
+
+test('does not treat absence of evidence as contradiction', () => {
+  const ledger = baseLedger();
+  ledger.claimRecords[0].status = 'no_relevant_evidence';
+  ledger.assessments[0].verdict = 'contradicted';
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'invalid_no_evidence_verdict'));
+});
+
+test('requires counter-evidence search for high-priority claims when configured', () => {
+  const ledger = baseLedger();
+  ledger.claimRecords[0].counterEvidenceSearchRequired = true;
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'missing_counter_search'));
+});
+
+test('does not allow citation support to be asserted from a blocked source', () => {
+  const ledger = baseLedger();
+  ledger.claims[0].citationMarkers = ['[1]'];
+  ledger.citations = [{
+    id: 'citation-1', claimId: 'claim-1', marker: '[1]', sourceId: 'source-1',
+    resolution: 'resolved', identity: 'exact_match', access: 'blocked',
+    integrity: 'unknown', locator: 'unavailable', support: 'supports',
+    inspectedPassageIds: [],
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'citation_access_overstated'));
+  assert.ok(result.issues.some((x) => x.code === 'citation_support_without_passage'));
+});
+
+test('requires calculation inputs and formula to be retained', () => {
+  const ledger = baseLedger();
+  ledger.numericChecks[0].inputs = {};
+  ledger.numericChecks[0].formula = '';
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'numeric_check_missing_inputs'));
+  assert.ok(result.issues.some((x) => x.code === 'numeric_check_invalid'));
+});
+
+test('keeps partial audits visibly partial', () => {
+  const ledger = baseLedger();
+  ledger.status = 'partial';
+  ledger.completedAt = undefined;
+  ledger.claimRecords[0].status = 'blocked_access';
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true);
+  assert.equal(result.summary.openClaims, 1);
+});
