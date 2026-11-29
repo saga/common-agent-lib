@@ -74,7 +74,10 @@ For each search, record:
 - stable search ID and linked Claim IDs;
 - exact query, search surface/provider and language;
 - run time, status and concise result note;
+- returned Source IDs, including discovery leads that were not opened;
 - whether the result was only a discovery lead or was opened and inspected.
+
+Each Source links back to the searches that discovered it. Track lineage as verified independent, known dependent or unknown. Never infer independence from a missing `derivedFrom` entry; derivative reports must retain their common upstream Source ID.
 
 For each source, record:
 - stable source ID, canonical URL and title;
@@ -101,6 +104,7 @@ A Claim is not complete merely because it has a verdict string. At minimum, vali
 - every material block has Claim links or a justified exclusion;
 - every researched Claim has a rationale and an explicit research status;
 - every evidence link points to an existing source and a real inspected passage;
+- every source used by a completed verdict has an immutable `source_capture` artifact and matching content hash;
 - every source locator is meaningful for its source type;
 - every cited source has separate resolution, identity, access and support results;
 - every numerical finding records inputs, units, formula, output and tolerance;
