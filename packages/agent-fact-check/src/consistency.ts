@@ -1,6 +1,7 @@
 import type { AuditLedger, RelationAssertion } from './audit.js';
-import { buildEvidenceSourceLineage } from './index.js';
-import type { AssessmentActor, EvidenceSourceLineage } from './index.js';
+import { buildEvidenceSourceLineage } from './source-lineage.js';
+import type { EvidenceSourceLineage } from './source-lineage.js';
+import type { AssessmentActor } from './index.js';
 
 export type ConsistencyFindingKind =
   | 'corroborates'
