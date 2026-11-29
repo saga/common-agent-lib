@@ -193,3 +193,54 @@ test('requires a completed search before recording no relevant evidence', () => 
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'no_evidence_without_search'));
 });
+
+
+test('accepts relation assertions when they retain Claim and source provenance', () => {
+  const ledger = baseLedger();
+  ledger.relationAssertions = [{
+    id: 'relation-1',
+    subject: 'Example Corp',
+    predicate: 'reported_revenue_growth',
+    object: '20%',
+    sourceDocumentId: 'doc-1',
+    chunkId: 'block-1',
+    claimIds: ['claim-1'],
+    sourceQuote: 'Revenue increased by 20%.',
+    sourceLocation: { page: 1, paragraph: 1 },
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+});
+
+test('rejects relation assertions without valid Claim and source traceability', () => {
+  const ledger = baseLedger();
+  ledger.relationAssertions = [{
+    id: 'relation-1',
+    subject: 'Example Corp',
+    predicate: 'reported_revenue_growth',
+    object: '20%',
+    sourceDocumentId: 'another-document',
+    chunkId: 'missing-chunk',
+    claimIds: ['missing-claim'],
+    sourceQuote: 'invented quote',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'relation_assertion_unknown_claim'));
+  assert.ok(result.issues.some((x) => x.code === 'relation_assertion_source_mismatch'));
+});
+
+test('rejects relation assertions whose quote is not present in the Claim', () => {
+  const ledger = baseLedger();
+  ledger.relationAssertions = [{
+    id: 'relation-1',
+    subject: 'Example Corp',
+    predicate: 'reported_revenue_growth',
+    object: '20%',
+    sourceDocumentId: 'doc-1',
+    chunkId: 'block-1',
+    claimIds: ['claim-1'],
+    sourceQuote: 'The company doubled its revenue.',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'relation_assertion_quote_mismatch'));
+});
