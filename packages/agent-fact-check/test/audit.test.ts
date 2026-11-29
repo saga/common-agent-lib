@@ -462,7 +462,7 @@ test('rejects worker outputs produced from changed inputs', () => {
 
 test('requires an immutable original document artifact for completed audits', () => {
   const ledger = baseLedger();
-  ledger.document.artifactId = undefined;
+  delete ledger.document.artifactId;
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'completed_audit_missing_original_artifact'));
 });
