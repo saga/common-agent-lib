@@ -101,7 +101,7 @@ export type AuditIssueCode =
   | 'unknown_source' | 'unknown_passage' | 'passage_source_mismatch'
   | 'evidence_link_without_claim' | 'citation_marker_unchecked'
   | 'citation_source_missing' | 'citation_source_unknown' | 'citation_access_overstated'
-  | 'citation_identity_unresolved' | 'citation_locator_unverified'
+  | 'citation_identity_unresolved' | 'citation_locator_unverified' | 'citation_passage_source_mismatch'
   | 'citation_support_without_passage' | 'numeric_check_without_claim'
   | 'numeric_check_missing_inputs' | 'numeric_check_invalid' | 'numeric_check_result_mismatch'
   | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp' | 'completed_audit_has_unreadable_blocks'
@@ -293,7 +293,16 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       issue('citation_locator_unverified', 'Located citation requires at least one inspected passage.', citation.id, 'citations.inspectedPassageIds');
     }
     for (const passageId of citation.inspectedPassageIds) {
-      if (!passageById.has(passageId)) issue('unknown_passage', 'Citation refers to an unknown inspected passage.', passageId, 'citations.inspectedPassageIds');
+      const passage = passageById.get(passageId);
+      if (!passage) issue('unknown_passage', 'Citation refers to an unknown inspected passage.', passageId, 'citations.inspectedPassageIds');
+      else {
+        if (citation.sourceId && passage.sourceId !== citation.sourceId) {
+          issue('citation_passage_source_mismatch', 'Inspected citation passage must belong to the cited source.', citation.id, 'citations.inspectedPassageIds');
+        }
+        if (!passage.location?.quote?.trim()) {
+          issue('citation_locator_unverified', 'Inspected citation passage requires an exact quote and source locator.', passageId, 'passages.location');
+        }
+      }
     }
     if (['supports', 'contradicts', 'qualifies', 'irrelevant'].includes(citation.support)
       && citation.inspectedPassageIds.length === 0) {
