@@ -1,0 +1,78 @@
+# Evidence and reporting reference
+
+## Claim quality
+
+A useful claim is a proposition that can be evaluated against observations or a defined body of evidence. Keep the source quotation intact. A normalized claim may clarify pronouns or split clauses, but must not remove qualifiers or change the scope.
+
+Separate:
+- observation: what was measured or reported;
+- interpretation: what the author thinks it means;
+- causal explanation: why it happened;
+- recommendation: what should be done;
+- forecast: what may happen;
+- opinion/value judgment: what the author considers good, bad or important.
+
+Only the first categories are directly fact-checkable. Interpretations, causal explanations and recommendations still need their reasoning and assumptions examined.
+
+## Evidence passage record
+
+For each passage retain:
+- stable source ID and canonical URL;
+- publisher/author and source type;
+- publication date, access date and period covered;
+- version, content hash and correction/retraction state when available;
+- exact text or data excerpt;
+- page, section, paragraph, table, figure or dataset field;
+- extraction method and any fidelity warning;
+- upstream source/dependency IDs;
+- claims to which the passage was matched.
+
+Never fabricate a quotation from a summary. If only an abstract or snippet is available, label the limitation.
+
+## Relation versus verdict
+
+Evidence relations describe one passage's relationship to one claim. Verdicts describe the combined assessment of all relevant evidence. One supporting passage does not automatically make a claim supported; one contradictory passage does not automatically make it contradicted.
+
+A source can qualify a claim without disproving it. Conflicting evidence should be explained in terms of method, date, population, metric definition and source lineage.
+
+## Source quality is claim-relative
+
+Examples:
+- A regulator's rule text is strong evidence of what the rule says, but not proof of its economic effect.
+- An audited annual report is strong evidence of reported financial figures, but not proof that management's forecast will occur.
+- A peer-reviewed paper is a citable research output, not a guarantee that its methods or conclusions are sound.
+- Vendor documentation establishes vendor-described functionality, not comparative performance.
+- A benchmark is useful only when hardware, software versions, dataset, workload, configuration and measurement procedure are disclosed and comparable.
+
+Avoid a single universal source score unless the scoring dimensions, intended use and limitations are explicit. Prefer explaining source strengths and weaknesses in plain language.
+
+## Suggested claim-level output
+
+| Field | Content |
+| --- | --- |
+| Claim ID / priority | Stable ID and materiality |
+| Original wording | Exact quote |
+| Location | Page, section, table or figure |
+| Normalized claim | Atomic proposition |
+| Verdict | Supported / partially supported / contradicted / unverifiable / outdated / misleading / not a factual claim |
+| Rationale | What the evidence establishes and what it does not |
+| Supporting evidence | Passage, source, date and location |
+| Contradicting / qualifying evidence | Passage, source, date and location |
+| Citation status | Existence, metadata and support are separate |
+| Numeric / method check | Formula, inputs, output or methodological limitation |
+| Limitations | Missing data, access, scope or uncertainty |
+| Suggested correction | Wording that the evidence can actually support |
+
+## Document-level summary
+
+Report:
+- total material claims extracted;
+- claims assessed;
+- verdict counts;
+- high-priority claims that remain unverifiable or contradicted;
+- claims with no relevant evidence;
+- citation failures;
+- numeric inconsistencies;
+- extraction gaps and inaccessible sources.
+
+Do not calculate a document truth percentage. Claim selection and assessment coverage are not a random sample of all document statements, so such a percentage would imply statistical meaning it does not have.
