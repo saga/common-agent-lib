@@ -1,7 +1,7 @@
 export type EvaluationCategory =
   | 'citation' | 'claim_support' | 'extraction' | 'numeric'
   | 'counter_evidence' | 'source_lineage' | 'temporal'
-  | 'scientific_method' | 'audit_completeness';
+  | 'scientific_method' | 'audit_completeness' | 'comparative_decision';
 
 export interface FactCheckEvaluationCase {
   id: string;

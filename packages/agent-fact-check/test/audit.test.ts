@@ -31,12 +31,27 @@ const assessment: VerificationAssessment = {
   confidence: 'high',
   actor: { kind: 'agent', id: 'fact-check-reviewer-v1', name: 'Fact Check Reviewer', provider: 'copilot-sdk', model: 'configured-model', promptVersion: 'assessment-v1' },
 };
+const claimCredibilityRating = {
+  id: 'credibility-claim-1', targetKind: 'claim' as const, targetId: 'claim-1', level: 'high' as const,
+  dimensions: {
+    sourceQuality: 'very_high' as const, evidenceDirectness: 'very_high' as const,
+    independence: 'moderate' as const, consistency: 'high' as const,
+    temporalRelevance: 'very_high' as const, scopeMatch: 'high' as const,
+  },
+  rationale: 'The inspected primary filing directly supports this metric and period; independent corroboration is limited.',
+  supportingPassageIds: ['passage-1'], contradictingPassageIds: [], searchRecordIds: ['search-counter-1'],
+  actor: { kind: 'agent' as const, id: 'claim-reviewer', name: 'Claim Reviewer' },
+  assessedAt: '2026-11-29T12:00:00Z', rubricVersion: '1.0',
+  interpretation: 'evidence_strength_not_truth_probability' as const,
+};
+
 function baseLedger(): AuditLedger {
   return {
     schemaVersion: 1,
     auditId: 'audit-1',
     document: {
       document: { documentId: 'doc-1', title: 'Example report' },
+      inputMode: 'document',
       contentHash: 'sha256:doc',
       capturedAt: '2026-11-29T11:00:00Z',
       artifactId: 'original-document',
@@ -85,6 +100,7 @@ function baseLedger(): AuditLedger {
       reportedValue: 0.2, calculatedValue: 0.2, formula: '(120-100)/100',
       inputs: { previous: 100, current: 120 }, passed: true,
     }],
+    credibilityRatings: [claimCredibilityRating],
     assessments: [assessment],
     status: 'completed',
     createdAt: '2026-11-29T11:00:00Z',
@@ -228,6 +244,18 @@ test('accepts relation assertions when they retain Claim and source provenance',
     id: 'relation-evidence-1', relationAssertionId: 'relation-1', evidencePassageId: 'passage-1',
     relation: 'supports', rationale: 'The inspected filing directly supports this relation.', directness: 'direct',
   }];
+  ledger.credibilityRatings!.push({
+    id: 'credibility-relation-1', targetKind: 'relation_assertion', targetId: 'relation-1', level: 'high',
+    dimensions: {
+      sourceQuality: 'very_high', evidenceDirectness: 'very_high', independence: 'moderate',
+      consistency: 'high', temporalRelevance: 'very_high', scopeMatch: 'high',
+    },
+    rationale: 'The inspected passage directly supports this relation; independent corroboration is limited.',
+    supportingPassageIds: ['passage-1'], contradictingPassageIds: [], searchRecordIds: [],
+    actor: { kind: 'agent', id: 'relation-reviewer', name: 'Relation Reviewer' },
+    assessedAt: '2026-11-29T12:00:00Z', rubricVersion: '1.0',
+    interpretation: 'evidence_strength_not_truth_probability',
+  });
   ledger.relationAssessments = [{
     id: 'relation-assessment-1', relationAssertionId: 'relation-1', verdict: 'supported',
     summary: 'Supported.', reasoning: 'A direct passage supports the relation.',
@@ -398,7 +426,7 @@ test('records entity identity resolution separately from entity truth', () => {
     assessedAt: '2026-11-29T11:45:00Z',
     evidencePassageIds: ['passage-1'],
   }];
-  ledger.credibilityRatings = [{
+  ledger.credibilityRatings!.push({
     id: 'entity-cred-1', targetKind: 'entity_identity', targetId: 'entity-identity-1',
     level: 'high',
     dimensions: {
@@ -411,7 +439,7 @@ test('records entity identity resolution separately from entity truth', () => {
     actor: { kind: 'agent', id: 'entity-reviewer', name: 'Entity Reviewer' },
     assessedAt: '2026-11-29T11:46:00Z', rubricVersion: '1.0',
     interpretation: 'evidence_strength_not_truth_probability',
-  }];
+  });
   const result = validateAuditLedger(ledger);
   assert.equal(result.valid, true, JSON.stringify(result.issues));
 });
@@ -526,4 +554,43 @@ test('requires a relation-specific search before marking a relation unverifiable
   }];
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'relation_no_evidence_without_search'));
+});
+
+test('requires all six credibility dimensions', () => {
+  const ledger = baseLedger();
+  delete (ledger.credibilityRatings![0].dimensions as unknown as Record<string, unknown>).scopeMatch;
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'credibility_missing_dimension' && x.path?.endsWith('.scopeMatch')));
+});
+
+test('requires separate credibility ratings for high-impact Claims, relations and ambiguous identities', () => {
+  const ledger = baseLedger();
+  ledger.credibilityRatings = [];
+  ledger.relationAssertions = [{
+    id: 'relation-high-impact', subject: 'Example Corp', predicate: 'reported_revenue_growth', object: '20%',
+    sourceDocumentId: 'doc-1', chunkId: 'block-1', claimIds: ['claim-1'], sourceQuote: 'Revenue increased by 20%.',
+  }];
+  ledger.entityIdentityAssessments = [{
+    id: 'identity-ambiguous', canonicalName: 'Example Corp', entityType: 'organization',
+    aliases: ['Example'], sourceMentionRefs: ['doc-1:block-1:mention-1'], graphArtifactId: 'graph-snapshot',
+    status: 'ambiguous', rationale: 'The source does not establish whether both names refer to the same legal entity.',
+    actor: { kind: 'agent', id: 'entity-resolver', name: 'Entity Resolver' },
+    assessedAt: '2026-11-29T11:45:00Z', evidencePassageIds: ['passage-1'],
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.issues.filter((x) => x.code === 'credibility_missing_rating').length, 3);
+});
+
+test('accepts a comparative-decision audit input mode', () => {
+  const ledger = baseLedger();
+  ledger.document.inputMode = 'comparative_decision';
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+});
+
+test('rejects unsupported audit input modes', () => {
+  const ledger = baseLedger();
+  ledger.document.inputMode = 'unknown' as never;
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'invalid_input_mode'));
 });

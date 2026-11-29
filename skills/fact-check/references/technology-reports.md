@@ -39,3 +39,38 @@ Use advisories, CVEs, incident reports, release notes, test results and independ
 ## Reproducibility
 
 If the report gives benchmark or performance numbers without enough detail to reproduce them, classify the result as not independently reproducible. Do not infer the missing hardware, workload or configuration.
+
+
+## Hardware capacity and local-model runtime claims
+
+A model's parameter count and weight-file size are not the complete memory requirement. Account separately for:
+- model weights and quantization format;
+- runtime allocations, compute buffers and graph/workspace memory;
+- KV Cache, which depends on architecture, context length, batch/concurrency and cache precision;
+- operating-system and other-application memory;
+- unified-memory/GPU reservation policies, memory pressure and swap;
+- offload or expert-streaming mechanisms.
+
+Record the exact machine/chip, physical memory, OS version, runtime and version, model repository/revision, quantization, context length, prompt/generation lengths, concurrency, memory limit and whether the test used offload. Record peak memory pressure and swap when available.
+
+Use these evidence levels and do not promote a result beyond what was observed:
+
+| Level | Evidence required | What it establishes |
+|---|---|---|
+| File fit (theoretical) | Inspected artifact size and stated memory budget | The weights may fit on paper |
+| Load verified | Successful load of that exact artifact in the named runtime | The runtime can load it in that configuration |
+| Generation verified | A completed prompt and generation | Basic inference works |
+| Workload stable | Target context, workload and concurrency run without OOM or unacceptable pressure | The stated workload is practically usable |
+| Performance measured | Repeated, reproducible latency/throughput measurements | Performance for that exact setup |
+
+An estimate derived from memory bandwidth or model size is not a measured tokens-per-second result. A community report using custom quantization, streaming or runtime patches is evidence for that exact method, not for standard quantization or a default installation.
+
+For two memory configurations using the same chip, do not infer a speed increase from capacity alone. Determine whether the workload is capacity-bound, bandwidth-bound or compute-bound. More memory can make a previously impossible workload feasible or reduce swapping/offload, but it does not itself establish higher bandwidth or faster generation for a model that already fits.
+
+## Comparative purchase and technology decisions
+
+Normalize the full configuration and purchase basis before calculating a premium. Keep list price, upgrade price, tax, delivery, discount and local-market availability distinct. Use deterministic arithmetic for absolute price difference and relative premium; retain exact inputs and date.
+
+Do not compare benchmark figures as if they were paired when model quantization, runtime, context, prompt, hardware, concurrency or measurement procedure differ. Present unmatched results separately with their limitations.
+
+A defensible recommendation states workload assumptions and trade-offs. Do not produce a weighted overall score unless the user supplied defensible weights. Prefer conditional findings over a context-free claim that one option is universally better.

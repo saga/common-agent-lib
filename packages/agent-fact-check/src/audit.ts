@@ -30,7 +30,11 @@ export interface AuditArtifactReference {
   storageProvider?: string;
   versionId?: string;
 }
+export type AuditInputMode = 'document' | 'standalone_claim' | 'comparative_decision';
+
 export interface AuditDocumentSnapshot {
+  /** Defaults to document for ledgers created before input modes were introduced. */
+  inputMode?: AuditInputMode;
   document: Claim['document'];
   contentHash: string;
   capturedAt: string;
@@ -178,6 +182,7 @@ export interface AuditLedger {
 export type AuditIssueCode =
   | 'duplicate_id' | 'missing_document_hash' | 'missing_block_coverage'
   | 'claim_block_mismatch' | 'unknown_claim' | 'unknown_block'
+  | 'invalid_input_mode'
   | 'missing_exclusion_reason' | 'unreadable_without_warning'
   | 'missing_claim_record' | 'duplicate_claim_record' | 'completed_without_assessment'
   | 'invalid_no_evidence_verdict' | 'missing_counter_search' | 'unknown_search_claim'
@@ -199,7 +204,7 @@ export type AuditIssueCode =
   | 'relation_assessment_passage_not_linked' | 'relation_assessment_missing_actor'
   | 'relation_audit_unknown_assertion' | 'duplicate_relation_audit_record' | 'relation_no_evidence_without_search'
   | 'relation_assessment_without_evidence' | 'relation_assessment_verdict_evidence_mismatch'
-  | 'credibility_unknown_claim'
+  | 'credibility_unknown_claim' | 'credibility_missing_dimension' | 'credibility_invalid_level' | 'credibility_missing_rating'
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
   | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage'
@@ -236,7 +241,10 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   const issue = (code: AuditIssueCode, message: string, entityId?: string, path?: string) =>
     issues.push({ code, message, ...(entityId ? { entityId } : {}), ...(path ? { path } : {}) });
 
-  if (!ledger.document.contentHash.trim()) issue('missing_document_hash', 'Frozen document content hash is required.', ledger.auditId, 'document.contentHash');
+  if (!ledger.document.contentHash.trim()) issue('missing_document_hash', 'Frozen input content hash is required.', ledger.auditId, 'document.contentHash');
+  if (ledger.document.inputMode !== undefined && !['document', 'standalone_claim', 'comparative_decision'].includes(ledger.document.inputMode)) {
+    issue('invalid_input_mode', 'Unknown audit input mode.', ledger.auditId, 'document.inputMode');
+  }
 
   const unique = (items: Array<{ id: string }>, path: string) => {
     const seen = new Set<string>();
@@ -410,7 +418,15 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     }
   }
 
+  const credibilityLevels = ['very_high', 'high', 'moderate', 'low', 'insufficient'];
+  const requiredCredibilityDimensions = [
+    'sourceQuality', 'evidenceDirectness', 'independence',
+    'consistency', 'temporalRelevance', 'scopeMatch',
+  ] as const;
   for (const rating of ledger.credibilityRatings ?? []) {
+    if (!credibilityLevels.includes(rating.level)) {
+      issue('credibility_invalid_level', 'Unknown overall credibility level.', rating.id, 'credibilityRatings.level');
+    }
     if (rating.targetKind === 'claim' && !claimIds.has(rating.targetId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown Claim.', rating.id, 'credibilityRatings.targetId');
     if (rating.targetKind === 'relation_assertion' && !(ledger.relationAssertions ?? []).some((x) => x.id === rating.targetId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown relation assertion.', rating.id, 'credibilityRatings.targetId');
     if (rating.targetKind === 'entity_identity' && !(ledger.entityIdentityAssessments ?? []).some((x) => x.id === rating.targetId)) issue('credibility_unknown_claim', 'Credibility rating refers to an unknown entity identity assessment.', rating.id, 'credibilityRatings.targetId');
@@ -422,9 +438,20 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       || rating.interpretation !== 'evidence_strength_not_truth_probability') {
       issue('credibility_missing_rationale', 'Credibility rating requires rationale, rubric version and explicit non-probability semantics.', rating.id, 'credibilityRatings');
     }
-    const levels = ['very_high', 'high', 'moderate', 'low', 'insufficient'];
-    for (const [dimension, value] of Object.entries(rating.dimensions)) {
-      if (!levels.includes(value)) issue('credibility_invalid_dimensions', 'Unknown credibility dimension level.', rating.id, 'credibilityRatings.dimensions.' + dimension);
+    const dimensions = rating.dimensions as unknown as Record<string, unknown> | undefined;
+    for (const dimension of requiredCredibilityDimensions) {
+      if (!dimensions || !(dimension in dimensions)) {
+        issue('credibility_missing_dimension', 'Every credibility rating must include all six rubric dimensions.', rating.id, 'credibilityRatings.dimensions.' + dimension);
+      } else if (!credibilityLevels.includes(String(dimensions[dimension]))) {
+        issue('credibility_invalid_dimensions', 'Unknown credibility dimension level.', rating.id, 'credibilityRatings.dimensions.' + dimension);
+      }
+    }
+    for (const [dimension, value] of Object.entries(dimensions ?? {})) {
+      if (!requiredCredibilityDimensions.includes(dimension as typeof requiredCredibilityDimensions[number])) {
+        issue('credibility_invalid_dimensions', 'Unknown credibility dimension.', rating.id, 'credibilityRatings.dimensions.' + dimension);
+      } else if (!credibilityLevels.includes(String(value))) {
+        issue('credibility_invalid_dimensions', 'Unknown credibility dimension level.', rating.id, 'credibilityRatings.dimensions.' + dimension);
+      }
     }
     const passageIds = [...rating.supportingPassageIds, ...rating.contradictingPassageIds];
     if (passageIds.length === 0 && rating.searchRecordIds.length === 0) issue('credibility_missing_evidence', 'Credibility rating must reference inspected passages or completed search records.', rating.id, 'credibilityRatings');
@@ -452,6 +479,27 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     }
     for (const passageId of passageIds) {
       if (!passageById.has(passageId)) issue('credibility_unknown_passage', 'Credibility rating refers to an unknown inspected passage.', rating.id, 'credibilityRatings');
+    }
+  }
+
+  const ratedTargets = new Set((ledger.credibilityRatings ?? []).map((rating) => rating.targetKind + ':' + rating.targetId));
+  for (const claim of ledger.claims) {
+    if (['critical', 'high'].includes(claim.priority) && !ratedTargets.has('claim:' + claim.id)) {
+      issue('credibility_missing_rating', 'Every critical or high-priority Claim requires its own credibility rating.', claim.id, 'credibilityRatings');
+    }
+  }
+  for (const assertion of ledger.relationAssertions ?? []) {
+    const highImpact = assertion.claimIds.some((claimId) => {
+      const linkedClaim = ledger.claims.find((claim) => claim.id === claimId);
+      return linkedClaim && ['critical', 'high'].includes(linkedClaim.priority);
+    });
+    if (highImpact && !ratedTargets.has('relation_assertion:' + assertion.id)) {
+      issue('credibility_missing_rating', 'A relation linked to a critical or high-priority Claim requires its own relation-specific credibility rating.', assertion.id, 'credibilityRatings');
+    }
+  }
+  for (const entity of ledger.entityIdentityAssessments ?? []) {
+    if (entity.status === 'ambiguous' && !ratedTargets.has('entity_identity:' + entity.id)) {
+      issue('credibility_missing_rating', 'An ambiguous entity-identity match requires its own credibility rating.', entity.id, 'credibilityRatings');
     }
   }
 

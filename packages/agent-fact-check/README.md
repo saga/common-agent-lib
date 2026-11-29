@@ -30,6 +30,11 @@ The Skill defines the investigation procedure; this package supplies the stable 
 
 ## Audit ledger validation
 
+The audit snapshot records an input mode: `document`, `standalone_claim` or `comparative_decision`. Standalone questions are frozen as exact text artifacts and use message locators; they do not require invented page metadata. Comparative decisions keep factual premises separate from value judgements and recommendations.
+
+The validator requires all six credibility dimensions and a separate rating for every critical/high-priority Claim, each relation attached to those Claims, and every ambiguous entity-identity match. Ratings remain qualitative evidence-strength assessments, not truth probabilities.
+
+
 Use `validateAuditLedger` after the Agent has assembled a result and before rendering or persisting it as a completed audit. The validator checks structural traceability and workflow completeness; it does not decide whether a Claim is true.
 
 Citation resolution, identity, access, integrity, locator and Claim support are separate fields. Optional `relationAssertions` preserve extracted graph edges with Claim/source provenance; `relationEvidenceLinks` attach inspected passages directly to individual relations. Use `relationAssertionsFromGraph()` to import the Python NetworkX JSON export. The validator rejects relation records that cannot be traced to a source Claim or inspected passage. Each extracted relation also needs its own research status and, when terminal, a separate relation verdict. Evidence passages must be linked directly to the relation; a completed document audit cannot leave relation checks open.

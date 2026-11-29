@@ -4,6 +4,13 @@ This reference combines three useful practices: document-level mechanical checks
 
 ## 1. Freeze the input before checking it
 
+Select the input mode first:
+- `document`: preserve the supplied document and its parser/source map.
+- `standalone_claim`: preserve the exact user text as a text artifact; use the conversation/message locator when available. Do not fabricate page/paragraph metadata.
+- `comparative_decision`: preserve the exact question and capture the options, market, currency, configuration and check date as audit context. Map factual premises to Claims; keep the recommendation separate from factual verdicts.
+
+All modes require a frozen input hash and immutable artifact reference for a completed audit. Only document mode requires page/table/figure coverage. For standalone and comparative inputs, cover the exact supplied text and mark only genuine non-claim portions as excluded.
+
 At the start of an audit, preserve:
 - the original input and its source URI/path;
 - a content hash of the exact bytes or canonical extracted text;

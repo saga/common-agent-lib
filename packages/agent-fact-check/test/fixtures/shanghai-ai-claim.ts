@@ -47,6 +47,7 @@ export function createShanghaiAiClaimCase(input: {
     schemaVersion: 1, auditId: shanghaiAiClaimAuditId,
     document: {
       document: { documentId: 'doc-user-claim', title: 'User-submitted statement', contentHash: originalHash },
+      inputMode: 'standalone_claim',
       contentHash: originalHash, capturedAt, artifactId: originalArtifact.id,
     },
     artifacts: [originalArtifact, graphArtifact],
@@ -170,6 +171,40 @@ export function createShanghaiAiClaimCase(input: {
       actor, assessedAt: capturedAt, evidencePassageIds: ['passage-ccdi', 'passage-mayor', 'passage-chenliangyu'],
     }],
     credibilityRatings: [{
+      id: 'credibility-mayor-role', targetKind: 'claim', targetId: 'claim-mayor-role', level: 'moderate',
+      dimensions: {
+        sourceQuality: 'very_high', evidenceDirectness: 'high', independence: 'moderate',
+        consistency: 'high', temporalRelevance: 'high', scopeMatch: 'low',
+      },
+      rationale: 'Official sources identify current office holders, but the user wording gives no person or date and could refer to a historical event.',
+      supportingPassageIds: [], contradictingPassageIds: [],
+      searchRecordIds: ['search-claim-ambiguity', 'search-current-official', 'search-mayor-office', 'search-historical-case'],
+      actor, assessedAt: capturedAt, rubricVersion: '1.0',
+      interpretation: 'evidence_strength_not_truth_probability',
+    }, {
+      id: 'credibility-ai-cause-claim', targetKind: 'claim', targetId: 'claim-ai-cause', level: 'insufficient',
+      dimensions: {
+        sourceQuality: 'very_high', evidenceDirectness: 'insufficient', independence: 'insufficient',
+        consistency: 'insufficient', temporalRelevance: 'very_high', scopeMatch: 'insufficient',
+      },
+      rationale: 'The inspected official notice establishes the investigation but does not disclose a cause or support the AI-causation assertion.',
+      supportingPassageIds: [], contradictingPassageIds: [],
+      searchRecordIds: ['search-claim-ambiguity', 'search-current-official'],
+      actor, assessedAt: capturedAt, rubricVersion: '1.0',
+      interpretation: 'evidence_strength_not_truth_probability',
+    }, {
+      id: 'credibility-mayor-identity', targetKind: 'entity_identity',
+      targetId: 'entity-assessment-shanghai-mayor', level: 'moderate',
+      dimensions: {
+        sourceQuality: 'very_high', evidenceDirectness: 'high', independence: 'moderate',
+        consistency: 'high', temporalRelevance: 'high', scopeMatch: 'low',
+      },
+      rationale: 'Official sources identify office holders, but the unqualified phrase does not resolve to one person or event.',
+      supportingPassageIds: ['passage-ccdi', 'passage-mayor', 'passage-chenliangyu'],
+      contradictingPassageIds: [], searchRecordIds: [],
+      actor, assessedAt: capturedAt, rubricVersion: '1.0',
+      interpretation: 'evidence_strength_not_truth_probability',
+    }, {
       id: 'credibility-ai-cause', targetKind: 'relation_assertion', targetId: relationId, level: 'insufficient',
       dimensions: {
         sourceQuality: 'very_high', evidenceDirectness: 'insufficient', independence: 'insufficient',

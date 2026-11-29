@@ -139,6 +139,40 @@
         "passage-counter-1": "contradicts"
       },
       "expectedAuditValid": false
+    },
+    {
+      "id": "mac-mini-48gb-vs-64gb-comparative-decision",
+      "category": "comparative_decision",
+      "description": "Compare M5 Pro Mac mini 48GB and 64GB for local LLM use. Separate documented capacity/price facts from unverified runtime and value judgements.",
+      "goldClaimIds": [
+        "claim-memory-capacity-delta",
+        "claim-memory-bandwidth-same",
+        "claim-japan-upgrade-price-delta",
+        "claim-qwen-q4-load-verified",
+        "claim-same-model-speed-premium",
+        "decision-generic-value"
+      ],
+      "highPriorityClaimIds": [
+        "claim-qwen-q4-load-verified",
+        "claim-same-model-speed-premium"
+      ],
+      "goldVerdicts": {
+        "claim-memory-capacity-delta": "supported",
+        "claim-memory-bandwidth-same": "supported",
+        "claim-japan-upgrade-price-delta": "supported",
+        "claim-qwen-q4-load-verified": "unverifiable",
+        "claim-same-model-speed-premium": "unverifiable",
+        "decision-generic-value": "not_a_factual_claim"
+      },
+      "goldEvidenceRelations": {
+        "passage-apple-memory-spec": "supports",
+        "passage-apple-memory-bandwidth": "supports",
+        "passage-apple-jp-pricing": "supports",
+        "passage-qwen-model-card": "qualifies",
+        "passage-model-size-estimate": "qualifies",
+        "passage-nonpaired-benchmark": "irrelevant"
+      },
+      "expectedAuditValid": false
     }
   ]
 }
