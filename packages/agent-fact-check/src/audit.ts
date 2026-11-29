@@ -323,7 +323,23 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       if (!levels.includes(value)) issue('credibility_invalid_dimensions', 'Unknown credibility dimension level.', rating.id, 'credibilityRatings.dimensions.' + dimension);
     }
     const passageIds = [...rating.supportingPassageIds, ...rating.contradictingPassageIds];
-    if (passageIds.length === 0) issue('credibility_missing_evidence', 'Credibility rating must reference inspected evidence passages.', rating.id, 'credibilityRatings');
+    if (passageIds.length === 0 && rating.searchRecordIds.length === 0) issue('credibility_missing_evidence', 'Credibility rating must reference inspected passages or completed search records.', rating.id, 'credibilityRatings');
+    for (const searchId of rating.searchRecordIds) {
+      if (!ledger.searches.some((x) => x.id === searchId && x.status === 'completed')) issue('credibility_missing_evidence', 'Credibility rating search references must resolve to completed searches.', rating.id, 'credibilityRatings.searchRecordIds');
+    }
+    if (rating.targetKind === 'claim') {
+      for (const passageId of rating.supportingPassageIds) {
+        if (!ledger.evidenceLinks.some((x) => x.claimId === rating.targetId && x.evidencePassageId === passageId && x.relation === 'supports')) issue('credibility_missing_evidence', 'Supporting passage must have a supports link to the rated Claim.', rating.id, 'credibilityRatings.supportingPassageIds');
+      }
+      for (const passageId of rating.contradictingPassageIds) {
+        if (!ledger.evidenceLinks.some((x) => x.claimId === rating.targetId && x.evidencePassageId === passageId && x.relation === 'contradicts')) issue('credibility_missing_evidence', 'Contradicting passage must have a contradicts link to the rated Claim.', rating.id, 'credibilityRatings.contradictingPassageIds');
+      }
+    }
+    if (rating.targetKind === 'relation_assertion') {
+      for (const passageId of passageIds) {
+        if (!(ledger.relationEvidenceLinks ?? []).some((x) => x.relationAssertionId === rating.targetId && x.evidencePassageId === passageId)) issue('credibility_missing_evidence', 'Passage must be linked directly to the rated relation assertion.', rating.id, 'credibilityRatings');
+      }
+    }
     for (const passageId of passageIds) {
       if (!passageById.has(passageId)) issue('credibility_unknown_passage', 'Credibility rating refers to an unknown inspected passage.', rating.id, 'credibilityRatings');
     }
