@@ -51,3 +51,16 @@ These extensions wrap the Cookbook objects; they do not replace its core extract
 - [Anthropic Claude Cookbook: Knowledge Graph Construction](https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/knowledge_graph)
 - [Cookbook guide notebook](https://github.com/anthropics/claude-cookbooks/blob/main/capabilities/knowledge_graph/guide.ipynb)
 - [Cookbook extraction evaluation](https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/knowledge_graph/evaluation)
+
+
+## 2026-11-29 amendment: include Cookbook entity summarization
+
+The first implementation also adopts the Cookbook's hub-entity summarization stage:
+
+- Define the Cookbook-compatible `TimeRange` and `EntityProfile(summary, key_facts, time_range)` Pydantic schemas.
+- Summarize the highest-degree graph nodes from their source-document excerpts and incoming/outgoing graph relations; default to the Cookbook's top-three hub-node pass.
+- Reuse the synthesis model/provider adapter for resolution and summarization.
+- Keep the source-document IDs used for each profile on the graph node.
+- Treat profiles and key facts as derived navigation/context, not as Evidence passages or verified facts. Every key fact still needs a source-level Claim/Evidence check before it can support a verdict.
+
+This adds the Cookbook's summarization stage without changing the core Entity, Relation, ExtractedGraph or MultiDiGraph model.
