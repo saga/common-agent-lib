@@ -148,6 +148,32 @@ For forecasts and opinions, assess assumptions, evidence base, uncertainty and s
 
 A verdict must cite the evidence passages that justify it and list limitations. If supporting and contradicting evidence conflict, explain the conflict and avoid a false sense of certainty.
 
+### 10a. Rate evidence credibility and preserve the assessor
+
+When a host supports credibility ratings, create a separate qualitative rating for material Claims, high-impact RelationAssertions and uncertain entity-identity matches. Follow [the versioned credibility rubric](../../docs/fact-check-credibility-rubric.md).
+
+- Rate source quality, evidence directness, independence, consistency, temporal relevance and scope match separately.
+- Use `very_high`, `high`, `moderate`, `low` or `insufficient`; do not turn ordinal labels into a probability or an averaged numeric score.
+- Record the exact target ID, rationale, supporting/contradicting passage IDs or completed search IDs, timestamp and rubric version.
+- Record who or what assessed it: human, agent, model or deterministic rule. For model-generated ratings retain provider, model/version and prompt version. Never describe an agent rating as human-reviewed.
+- Keep Claim verdict, assessment-process confidence, entity identity confidence and evidence credibility as separate fields.
+- A high-quality source that does not support the Claim is not high credibility evidence for that Claim. Relation ratings must cite passages linked to that exact relation.
+- Append revisions and point to the superseded rating; do not overwrite historical assessments.
+
+### 10b. Isolate independent work with sub-agents
+
+When the host runtime supports sub-agents, split work by natural units: document chunk extraction, Claim verification, relation verification, entity resolution and entity-profile synthesis.
+
+- Give each worker a frozen input set with stable IDs and content hashes.
+- Give independent Claim verifiers only their own Claim and approved source/evidence references. Do not expose sibling verifiers' conclusions by default; this reduces anchoring and context contamination.
+- Do not share mutable conversation memory between workers. Shared reference material must be explicitly listed and immutable.
+- Record worker identity, provider/model/version, prompt/skill/runtime version, input hashes, output references, timestamps and status.
+- Use explicit dependencies for later stages: entity resolution follows extraction; graph assembly follows resolution; a lead/reducer merges completed results and checks them against the Audit Ledger.
+- Preserve disagreements. The reducer may request targeted re-checks but must not silently overwrite one worker's result with another.
+- Sub-agents are an execution isolation technique, not a substitute for evidence validation. Run deterministic ledger validation after merge.
+
+If the host does not support sub-agents, execute the same work items in separate fresh contexts. Do not simulate isolation by merely adding role labels to one long shared conversation.
+
 ### 11. Review and report
 
 Before finalizing, check that:
