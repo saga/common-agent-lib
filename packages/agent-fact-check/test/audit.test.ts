@@ -244,3 +244,43 @@ test('rejects relation assertions whose quote is not present in the Claim', () =
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'relation_assertion_quote_mismatch'));
 });
+
+
+test('links inspected evidence directly to a relation assertion', () => {
+  const ledger = baseLedger();
+  ledger.relationAssertions = [{
+    id: 'relation-1',
+    subject: 'Example Corp',
+    predicate: 'reported_revenue_growth',
+    object: '20%',
+    sourceDocumentId: 'doc-1',
+    chunkId: 'block-1',
+    claimIds: ['claim-1'],
+    sourceQuote: 'Revenue increased by 20%.',
+  }];
+  ledger.relationEvidenceLinks = [{
+    id: 'relation-evidence-1',
+    relationAssertionId: 'relation-1',
+    evidencePassageId: 'passage-1',
+    relation: 'supports',
+    rationale: 'The filing reports the matching revenue figures.',
+    directness: 'direct',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+});
+
+test('rejects relation evidence links to missing assertions or passages', () => {
+  const ledger = baseLedger();
+  ledger.relationEvidenceLinks = [{
+    id: 'relation-evidence-1',
+    relationAssertionId: 'missing-relation',
+    evidencePassageId: 'missing-passage',
+    relation: 'supports',
+    rationale: 'Not traceable.',
+    directness: 'direct',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'relation_evidence_unknown_assertion'));
+  assert.ok(result.issues.some((x) => x.code === 'relation_evidence_unknown_passage'));
+});
