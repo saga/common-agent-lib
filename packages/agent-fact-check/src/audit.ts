@@ -1,0 +1,289 @@
+import type {
+  Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource,
+  NumericCheck, VerificationAssessment,
+} from './index.js';
+
+export type AuditBlockKind = 'paragraph' | 'table' | 'figure' | 'footnote' | 'heading' | 'reference' | 'other';
+export type BlockDisposition = 'claim' | 'excluded' | 'unreadable';
+export type ResearchStatus =
+  | 'not_started' | 'in_progress' | 'completed' | 'blocked_access'
+  | 'no_relevant_evidence' | 'conflicting_evidence';
+export type CitationResolution = 'resolved' | 'redirected' | 'dead' | 'not_found' | 'not_attempted';
+export type CitationIdentity = 'exact_match' | 'metadata_mismatch' | 'wrong_work' | 'unknown';
+export type CitationAccess =
+  | 'full_text' | 'official_record' | 'abstract_only' | 'snippet_only'
+  | 'blocked' | 'paywalled' | 'not_attempted';
+export type CitationIntegrity = 'current' | 'corrected' | 'superseded' | 'retracted' | 'unknown';
+export type CitationLocator = 'located' | 'mismatch' | 'unavailable' | 'not_applicable';
+export type CitationSupport =
+  | 'supports' | 'contradicts' | 'qualifies' | 'irrelevant' | 'unresolved' | 'not_assessed';
+
+export interface AuditDocumentSnapshot {
+  document: Claim['document'];
+  contentHash: string;
+  capturedAt: string;
+  parser?: string;
+  parserVersion?: string;
+  sourceRevision?: string;
+}
+export interface AuditDocumentBlock {
+  id: string;
+  kind: AuditBlockKind;
+  locator: string;
+  textHash?: string;
+  disposition: BlockDisposition;
+  claimIds: string[];
+  exclusionReason?: string;
+  extractionWarning?: string;
+}
+export interface ClaimAuditRecord {
+  claimId: string;
+  blockIds: string[];
+  status: ResearchStatus;
+  statusReason?: string;
+  counterEvidenceSearchRequired: boolean;
+  counterEvidenceNotFeasibleReason?: string;
+}
+export type SearchIntent = 'support' | 'counter' | 'definition' | 'independent';
+export interface AuditSearchRecord {
+  id: string;
+  claimIds: string[];
+  query: string;
+  surface: string;
+  intent: SearchIntent;
+  searchedAt: string;
+  status: 'completed' | 'failed' | 'skipped';
+  resultNote?: string;
+}
+export interface CitationAuditRecord {
+  id: string;
+  claimId: string;
+  marker: string;
+  sourceId?: string;
+  resolution: CitationResolution;
+  identity: CitationIdentity;
+  access: CitationAccess;
+  integrity: CitationIntegrity;
+  locator: CitationLocator;
+  support: CitationSupport;
+  inspectedPassageIds: string[];
+  note?: string;
+}
+export interface AuditNumericCheck extends NumericCheck {
+  id: string;
+  claimId: string;
+}
+export interface AuditLedger {
+  schemaVersion: 1;
+  auditId: string;
+  document: AuditDocumentSnapshot;
+  blocks: AuditDocumentBlock[];
+  claims: Claim[];
+  claimRecords: ClaimAuditRecord[];
+  searches: AuditSearchRecord[];
+  sources: EvidenceSource[];
+  passages: EvidencePassage[];
+  evidenceLinks: ClaimEvidenceLink[];
+  citations: CitationAuditRecord[];
+  numericChecks: AuditNumericCheck[];
+  assessments: VerificationAssessment[];
+  status: 'partial' | 'completed';
+  createdAt: string;
+  completedAt?: string;
+}
+
+export type AuditIssueCode =
+  | 'duplicate_id' | 'missing_document_hash' | 'missing_block_coverage'
+  | 'claim_block_mismatch' | 'unknown_claim' | 'unknown_block'
+  | 'missing_exclusion_reason' | 'unreadable_without_warning'
+  | 'missing_claim_record' | 'duplicate_claim_record' | 'completed_without_assessment'
+  | 'invalid_no_evidence_verdict' | 'missing_counter_search' | 'unknown_search_claim'
+  | 'unknown_source' | 'unknown_passage' | 'passage_source_mismatch'
+  | 'evidence_link_without_claim' | 'citation_marker_unchecked'
+  | 'citation_source_missing' | 'citation_source_unknown' | 'citation_access_overstated'
+  | 'citation_identity_unresolved' | 'citation_locator_unverified'
+  | 'citation_support_without_passage' | 'numeric_check_without_claim'
+  | 'numeric_check_missing_inputs' | 'numeric_check_invalid'
+  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp';
+
+export interface AuditValidationIssue {
+  code: AuditIssueCode;
+  message: string;
+  entityId?: string;
+  path?: string;
+}
+export interface AuditValidationResult {
+  valid: boolean;
+  issues: AuditValidationIssue[];
+  summary: {
+    blocks: number;
+    claims: number;
+    completedClaims: number;
+    openClaims: number;
+    sources: number;
+    inspectedPassages: number;
+    evidenceLinks: number;
+  };
+}
+
+/**
+ * Deterministic structural and completeness checks for an Agent-produced audit.
+ * This validates traceability and workflow integrity; it does not decide whether
+ * the underlying claims are true.
+ */
+export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult {
+  const issues: AuditValidationIssue[] = [];
+  const issue = (code: AuditIssueCode, message: string, entityId?: string, path?: string) =>
+    issues.push({ code, message, ...(entityId ? { entityId } : {}), ...(path ? { path } : {}) });
+
+  if (!ledger.document.contentHash.trim()) issue('missing_document_hash', 'Frozen document content hash is required.', ledger.auditId, 'document.contentHash');
+
+  const unique = (items: Array<{ id: string }>, path: string) => {
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (seen.has(item.id)) issue('duplicate_id', 'ID must be unique within ' + path + '.', item.id, path);
+      seen.add(item.id);
+    }
+  };
+  unique(ledger.blocks, 'blocks');
+  unique(ledger.claims, 'claims');
+  unique(ledger.searches, 'searches');
+  unique(ledger.sources, 'sources');
+  unique(ledger.passages, 'passages');
+  unique(ledger.citations, 'citations');
+  unique(ledger.numericChecks, 'numericChecks');
+  unique(ledger.assessments, 'assessments');
+
+  const claimIds = new Set(ledger.claims.map((x) => x.id));
+  const blockIds = new Set(ledger.blocks.map((x) => x.id));
+  const sourceById = new Map(ledger.sources.map((x) => [x.id, x]));
+  const passageById = new Map(ledger.passages.map((x) => [x.id, x]));
+  const recordByClaim = new Map<string, ClaimAuditRecord>();
+  const assessmentByClaim = new Map(ledger.assessments.map((x) => [x.claimId, x]));
+
+  for (const block of ledger.blocks) {
+    if (block.disposition === 'excluded' && !block.exclusionReason?.trim()) {
+      issue('missing_exclusion_reason', 'Excluded content requires an explicit reason.', block.id, 'blocks.exclusionReason');
+    }
+    if (block.disposition === 'unreadable' && !block.extractionWarning?.trim()) {
+      issue('unreadable_without_warning', 'Unreadable content requires an extraction warning.', block.id, 'blocks.extractionWarning');
+    }
+    if (block.disposition === 'claim' && block.claimIds.length === 0) {
+      issue('missing_block_coverage', 'A claim-bearing block must link to at least one Claim.', block.id, 'blocks.claimIds');
+    }
+    for (const claimId of block.claimIds) {
+      if (!claimIds.has(claimId)) issue('unknown_claim', 'Block refers to an unknown Claim.', claimId, 'blocks.claimIds');
+    }
+  }
+
+  for (const claim of ledger.claims) {
+    const linkedBlocks = ledger.blocks.filter((x) => x.claimIds.includes(claim.id));
+    if (linkedBlocks.length === 0) issue('missing_block_coverage', 'Claim is not mapped to an original document block.', claim.id, 'claims');
+  }
+  for (const block of ledger.blocks) {
+    for (const claimId of block.claimIds) {
+      const claim = ledger.claims.find((x) => x.id === claimId);
+      if (claim && !ledger.claimRecords.some((x) => x.claimId === claimId && x.blockIds.includes(block.id))) {
+        issue('claim_block_mismatch', 'Claim and block mapping must be represented in the Claim audit record.', claimId, 'claimRecords.blockIds');
+      }
+    }
+  }
+
+  for (const record of ledger.claimRecords) {
+    if (!claimIds.has(record.claimId)) issue('unknown_claim', 'Claim audit record refers to an unknown Claim.', record.claimId, 'claimRecords');
+    if (recordByClaim.has(record.claimId)) issue('duplicate_claim_record', 'Only one current audit record is allowed per Claim.', record.claimId, 'claimRecords');
+    recordByClaim.set(record.claimId, record);
+    for (const blockId of record.blockIds) {
+      if (!blockIds.has(blockId)) issue('unknown_block', 'Claim audit record refers to an unknown block.', blockId, 'claimRecords.blockIds');
+    }
+    const assessment = assessmentByClaim.get(record.claimId);
+    if (record.status === 'completed' && !assessment) {
+      issue('completed_without_assessment', 'Completed Claim requires a VerificationAssessment.', record.claimId, 'claimRecords.status');
+    }
+    if (record.status === 'no_relevant_evidence' && assessment?.verdict !== 'unverifiable') {
+      issue('invalid_no_evidence_verdict', 'No relevant evidence must not be represented as contradicted or supported.', record.claimId, 'assessments.verdict');
+    }
+    if (record.counterEvidenceSearchRequired && !record.counterEvidenceNotFeasibleReason?.trim()) {
+      const searched = ledger.searches.some((x) => x.claimIds.includes(record.claimId) && x.intent === 'counter' && x.status === 'completed');
+      if (!searched && ['critical', 'high'].includes(ledger.claims.find((x) => x.id === record.claimId)?.priority ?? '')) {
+        issue('missing_counter_search', 'High-priority Claim requires a completed counter-evidence search or a reason it was infeasible.', record.claimId, 'searches');
+      }
+    }
+  }
+  for (const claim of ledger.claims) {
+    if (!recordByClaim.has(claim.id)) issue('missing_claim_record', 'Every extracted Claim requires a research status record.', claim.id, 'claimRecords');
+  }
+
+  for (const search of ledger.searches) {
+    for (const claimId of search.claimIds) {
+      if (!claimIds.has(claimId)) issue('unknown_search_claim', 'Search record refers to an unknown Claim.', claimId, 'searches.claimIds');
+    }
+  }
+  for (const passage of ledger.passages) {
+    if (!sourceById.has(passage.sourceId)) issue('unknown_source', 'Evidence passage refers to an unknown source.', passage.id, 'passages.sourceId');
+    if (!passage.text.trim()) issue('unknown_passage', 'Evidence passage must contain inspected source text.', passage.id, 'passages.text');
+  }
+  for (const link of ledger.evidenceLinks) {
+    if (!claimIds.has(link.claimId)) issue('evidence_link_without_claim', 'Evidence link refers to an unknown Claim.', link.claimId, 'evidenceLinks.claimId');
+    const passage = passageById.get(link.evidencePassageId);
+    if (!passage) issue('unknown_passage', 'Evidence link refers to an unknown passage.', link.evidencePassageId, 'evidenceLinks.evidencePassageId');
+    else if (!sourceById.has(passage.sourceId)) issue('unknown_source', 'Evidence passage source is missing.', passage.id, 'passages.sourceId');
+  }
+
+  for (const citation of ledger.citations) {
+    if (!claimIds.has(citation.claimId)) issue('unknown_claim', 'Citation audit refers to an unknown Claim.', citation.claimId, 'citations.claimId');
+    if (!ledger.claims.find((x) => x.id === citation.claimId)?.citationMarkers.includes(citation.marker)) {
+      issue('citation_marker_unchecked', 'Citation marker is not present in the Claim.', citation.id, 'citations.marker');
+    }
+    if (citation.sourceId && !sourceById.has(citation.sourceId)) issue('citation_source_unknown', 'Citation refers to an unknown source.', citation.id, 'citations.sourceId');
+    if (citation.resolution === 'resolved' && !citation.sourceId) issue('citation_source_missing', 'Resolved citation requires a source record.', citation.id, 'citations.sourceId');
+    if (citation.support !== 'not_assessed' && citation.support !== 'unresolved'
+      && ['blocked', 'paywalled', 'snippet_only', 'not_attempted'].includes(citation.access)) {
+      issue('citation_access_overstated', 'Citation support cannot be asserted from blocked, paywalled, snippet-only or uninspected content.', citation.id, 'citations.support');
+    }
+    if (citation.identity === 'exact_match' && citation.resolution !== 'resolved' && citation.resolution !== 'redirected') {
+      issue('citation_identity_unresolved', 'Exact identity requires a resolved source or verified redirect.', citation.id, 'citations.identity');
+    }
+    if (citation.locator === 'located' && citation.inspectedPassageIds.length === 0) {
+      issue('citation_locator_unverified', 'Located citation requires at least one inspected passage.', citation.id, 'citations.inspectedPassageIds');
+    }
+    for (const passageId of citation.inspectedPassageIds) {
+      if (!passageById.has(passageId)) issue('unknown_passage', 'Citation refers to an unknown inspected passage.', passageId, 'citations.inspectedPassageIds');
+    }
+    if (['supports', 'contradicts', 'qualifies', 'irrelevant'].includes(citation.support)
+      && citation.inspectedPassageIds.length === 0) {
+      issue('citation_support_without_passage', 'A support relation requires an inspected evidence passage.', citation.id, 'citations.support');
+    }
+  }
+
+  for (const check of ledger.numericChecks) {
+    if (!claimIds.has(check.claimId)) issue('numeric_check_without_claim', 'Numeric check refers to an unknown Claim.', check.id, 'numericChecks.claimId');
+    if (Object.keys(check.inputs).length === 0) issue('numeric_check_missing_inputs', 'Numeric check must preserve its calculation inputs.', check.id, 'numericChecks.inputs');
+    if (!check.formula.trim() || !Number.isFinite(check.reportedValue) || !Number.isFinite(check.calculatedValue)) {
+      issue('numeric_check_invalid', 'Numeric check requires a formula and finite reported/calculated values.', check.id, 'numericChecks');
+    }
+  }
+
+  const openClaims = ledger.claimRecords.filter((x) => !['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(x.status));
+  if (ledger.status === 'completed' && openClaims.length > 0) {
+    issue('completed_audit_has_open_claims', 'An audit cannot be completed while Claim research remains open.', ledger.auditId, 'status');
+  }
+  if (ledger.status === 'completed' && !ledger.completedAt) {
+    issue('completed_audit_missing_timestamp', 'Completed audit requires completedAt.', ledger.auditId, 'completedAt');
+  }
+
+  const completedClaims = ledger.claimRecords.filter((x) => ['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(x.status)).length;
+  return {
+    valid: issues.length === 0,
+    issues,
+    summary: {
+      blocks: ledger.blocks.length,
+      claims: ledger.claims.length,
+      completedClaims,
+      openClaims: ledger.claims.length - completedClaims,
+      sources: ledger.sources.length,
+      inspectedPassages: ledger.passages.length,
+      evidenceLinks: ledger.evidenceLinks.length,
+    },
+  };
+}
