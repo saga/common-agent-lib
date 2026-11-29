@@ -46,7 +46,7 @@ Implement `GraphExtractor.extract(text)` and `EntityResolver.resolve(entity_type
 
 ## Entity summarization
 
-The optional summarization pass follows the Cookbook's hub-node pattern. It pools caller-supplied source excerpts, adds incoming/outgoing graph relations, and returns `EntityProfile(summary, key_facts, time_range)`. The graph records which source documents were supplied. Profiles are navigation/context summaries, not evidence; verify every material key fact against the original source before using it in a verdict. Use `summarize_hub_entities(graph, source_documents, adapter)` to reproduce the Cookbook's top-three hub-node pass.
+The optional summarization pass follows the Cookbook's hub-node pattern. It pools caller-supplied source excerpts, adds incoming/outgoing graph relations, and returns `EntityProfile(summary, key_facts, time_range)`. The graph records which source documents and content hashes were supplied. Pass `profile_provenance` with the summarizer provider/model/prompt/task identity; the graph snapshot retains it alongside the profile. Profiles are navigation/context summaries, not evidence; verify every material key fact against the original source before using it in a verdict. Use `summarize_hub_entities(graph, source_documents, adapter)` to reproduce the Cookbook's top-three hub-node pass.
 
 ## Snapshot and evaluation
 
