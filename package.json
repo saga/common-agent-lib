@@ -11,7 +11,8 @@
     "test": "npm run test -ws",
     "typecheck": "npm run typecheck -ws",
     "pretest": "npm run build --workspace=@saga/agent-contracts",
-    "pretypecheck": "npm run build --workspace=@saga/agent-contracts"
+    "pretypecheck": "npm run build --workspace=@saga/agent-contracts",
+    "verify": "npm run build -ws && npm run typecheck -ws && npm run test -ws"
   },
   "engines": {
     "node": ">=22.13"
