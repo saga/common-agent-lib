@@ -300,6 +300,8 @@ def summarize_entity(
     name: str,
     source_documents: dict[str, str],
     summarizer: EntitySummarizer,
+    *,
+    profile_provenance: dict[str, str] | None = None,
 ) -> EntityProfile:
     """Create a Cookbook-style profile from source excerpts and graph neighborhood."""
     if name not in graph:
@@ -332,6 +334,12 @@ def summarize_entity(
     graph.nodes[name]["profile_source_documents"] = [
         document_id for document_id in document_ids if document_id in source_documents
     ]
+    graph.nodes[name]["profile_source_content_hashes"] = sorted({
+        mention["content_hash"]
+        for mention in graph.nodes[name].get("source_mentions", [])
+        if mention.get("content_hash")
+    })
+    graph.nodes[name]["profile_provenance"] = dict(profile_provenance or {})
     return profile
 
 
@@ -341,6 +349,7 @@ def summarize_hub_entities(
     summarizer: EntitySummarizer,
     *,
     limit: int = 3,
+    profile_provenance: dict[str, str] | None = None,
 ) -> dict[str, EntityProfile]:
     """Summarize the highest-degree nodes, following the Cookbook's hub-node pass."""
     if limit < 1:
@@ -352,7 +361,8 @@ def summarize_hub_entities(
     for name in hub_nodes:
         if graph.nodes[name].get("source_documents"):
             profiles[name] = summarize_entity(
-                graph, name, source_documents, summarizer
+                graph, name, source_documents, summarizer,
+                profile_provenance=profile_provenance,
             )
     return profiles
 
