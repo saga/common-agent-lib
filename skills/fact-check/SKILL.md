@@ -57,9 +57,9 @@ A recommendation is not itself a factual Claim. If represented in the Claim stru
 
 ## Workflow
 
-### 1. Establish the document and its boundaries
+### 1. Establish the input and its boundaries
 
-Identify document title, author/publisher, version, publication date, stated scope, geography, reporting period and intended audience when available. Freeze the exact original file or fetched source as an immutable artifact, record its content hash and storage/version reference, then record parser identity/version and source-map artifact. A completed audit must point to the frozen original artifact; a URL alone is not an immutable snapshot.
+For document mode, identify document title, author/publisher, version, publication date, stated scope, geography, reporting period and intended audience when available. For standalone and comparative modes, record the exact user input, its conversation/message locator when available, and the options, market and date needed to interpret it. In every mode, freeze the exact input as an immutable artifact, record its content hash and storage/version reference. A completed audit must point to the frozen input artifact; a URL alone is not an immutable snapshot.
 
 Use the host parser to preserve headings, paragraphs, page numbers, tables, figure captions, footnotes, citation markers and reference lists. Keep a mapping from extracted text back to the original location. Mark OCR, table extraction or figure transcription as uncertain when fidelity is not established.
 

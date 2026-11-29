@@ -148,6 +148,7 @@
         "claim-memory-capacity-delta",
         "claim-memory-bandwidth-same",
         "claim-japan-upgrade-price-delta",
+        "claim-qwen-q4-theoretical-file-fit",
         "claim-qwen-q4-load-verified",
         "claim-same-model-speed-premium",
         "decision-generic-value"
@@ -162,7 +163,8 @@
         "claim-japan-upgrade-price-delta": "supported",
         "claim-qwen-q4-load-verified": "unverifiable",
         "claim-same-model-speed-premium": "unverifiable",
-        "decision-generic-value": "not_a_factual_claim"
+        "decision-generic-value": "not_a_factual_claim",
+        "claim-qwen-q4-theoretical-file-fit": "partially_supported"
       },
       "goldEvidenceRelations": {
         "passage-apple-memory-spec": "supports",

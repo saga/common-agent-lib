@@ -446,11 +446,9 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         issue('credibility_invalid_dimensions', 'Unknown credibility dimension level.', rating.id, 'credibilityRatings.dimensions.' + dimension);
       }
     }
-    for (const [dimension, value] of Object.entries(dimensions ?? {})) {
+    for (const dimension of Object.keys(dimensions ?? {})) {
       if (!requiredCredibilityDimensions.includes(dimension as typeof requiredCredibilityDimensions[number])) {
         issue('credibility_invalid_dimensions', 'Unknown credibility dimension.', rating.id, 'credibilityRatings.dimensions.' + dimension);
-      } else if (!credibilityLevels.includes(String(value))) {
-        issue('credibility_invalid_dimensions', 'Unknown credibility dimension level.', rating.id, 'credibilityRatings.dimensions.' + dimension);
       }
     }
     const passageIds = [...rating.supportingPassageIds, ...rating.contradictingPassageIds];

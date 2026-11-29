@@ -16,6 +16,7 @@ test('Mac mini comparison regression separates hardware facts from unverified ru
     'claim-memory-capacity-delta': 'supported',
     'claim-memory-bandwidth-same': 'supported',
     'claim-japan-upgrade-price-delta': 'supported',
+    'claim-qwen-q4-theoretical-file-fit': 'partially_supported',
     'claim-qwen-q4-load-verified': 'unverifiable',
     'claim-same-model-speed-premium': 'unverifiable',
     'decision-generic-value': 'not_a_factual_claim',
