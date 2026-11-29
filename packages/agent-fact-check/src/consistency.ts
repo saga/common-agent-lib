@@ -216,10 +216,12 @@ function fromRelation(relation: RelationAssertion, sourceAuditId: string, source
     sourceDocumentId: relation.sourceDocumentId,
     sourceQuote: relation.sourceQuote,
     ...(relation.polarity ? { polarity: relation.polarity } : {}),
+    ...(relation.directional !== undefined ? { directional: relation.directional } : {}),
     ...(relation.value !== undefined ? { value: relation.value } : {}),
     ...(relation.unit ? { unit: relation.unit } : {}),
     ...(relation.validFrom ? { validFrom: relation.validFrom } : {}),
     ...(relation.validTo ? { validTo: relation.validTo } : {}),
+    ...(relation.period ? { period: relation.period } : {}),
     ...(relation.scope ? { scope: relation.scope } : {}),
     sourceLineageIds,
   };
