@@ -22,7 +22,7 @@ Use stable IDs and immutable references across:
 
 Persist document content hashes, chunk hashes, parser identity/version, extraction provider/model/version, prompt/schema version, run/task/worker IDs, source locations and exact source quotes when supplied by the host parser. Never fabricate a quote or offset. Graph node mentions and edges carry their own document/chunk/claim and extraction-run lineage. Entity surface forms receive deterministic exact-string character spans within the supplied chunk; the host parser maps chunk-relative offsets back to page/paragraph coordinates. If a surface form is not literally present, no exact span is fabricated.
 
-The original source document remains the authority for quoted text. A derived EntityProfile is a convenience summary and must retain the IDs of its source documents; it is not evidence.
+The original source document remains the authority for quoted text. A completed audit must reference an immutable stored original-document artifact with the same content hash; normalized text, parser source maps, source captures, graph snapshots, worker outputs and reports may be stored as separately hashed artifact references. A derived EntityProfile is a convenience summary and must retain the IDs of its source documents; it is not evidence.
 
 ### 2. Separate three kinds of judgment
 
