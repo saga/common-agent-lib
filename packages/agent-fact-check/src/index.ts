@@ -14,6 +14,11 @@ export interface DocumentReference {
   uri?: string;
   contentHash?: string;
   publishedAt?: string;
+  author?: string;
+  publisher?: string;
+  version?: string;
+  language?: string;
+  mediaType?: string;
 }
 export interface SourceLocation {
   page?: number;
