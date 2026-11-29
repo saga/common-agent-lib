@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareCrossDocumentAssertions, type ConsistencyAssertion } from '../src/index.js';
+import { compareCrossDocumentAssertions, validateConsistencyReview, type ConsistencyAssertion, type ConsistencyReviewRun } from '../src/index.js';
 
 const base = (id: string, documentId: string, extra: Partial<ConsistencyAssertion> = {}): ConsistencyAssertion => ({
   id, targetKind: 'relation_assertion', targetId: id,
@@ -63,4 +63,33 @@ test('does not compare different documents when normalized assertion keys differ
     base('r2', 'doc-2', { object: 'Gamma Ltd' }),
   ]);
   assert.equal(findings.length, 0);
+});
+
+test('compares numeric Claim metrics with different reported values', () => {
+  const findings = compareCrossDocumentAssertions([
+    base('m1', 'doc-1', { predicate: 'revenue', object: '100 USD', value: 100, unit: 'USD', validFrom: undefined, validTo: undefined }),
+    base('m2', 'doc-2', { predicate: 'revenue', object: '120 USD', value: 120, unit: 'USD', validFrom: undefined, validTo: undefined }),
+  ]);
+  assert.equal(findings[0].kind, 'numeric_conflict');
+});
+
+test('validates append-only consistency review attribution', () => {
+  const assertions = [base('r1', 'doc-1'), base('r2', 'doc-2')];
+  const findings = compareCrossDocumentAssertions(assertions);
+  const run: ConsistencyReviewRun = {
+    schemaVersion: 1, reviewId: 'review-1',
+    sourceAuditRevisions: [
+      { auditId: 'audit-1', revision: 2, ledgerHash: 'sha256:a' },
+      { auditId: 'audit-2', revision: 1, ledgerHash: 'sha256:b' },
+    ],
+    assertions, findings,
+    resolutions: [{
+      id: 'resolution-1', findingId: findings[0].id, decision: 'confirmed_conflict',
+      rationale: 'Independent primary documents describe incompatible statements.',
+      actor: { kind: 'human', id: 'reviewer-1', name: 'Reviewer' },
+      resolvedAt: '2026-11-29T12:00:00Z', evidencePassageIds: [],
+    }],
+    status: 'reviewed', createdAt: '2026-11-29T11:00:00Z', updatedAt: '2026-11-29T12:00:00Z',
+  };
+  assert.deepEqual(validateConsistencyReview(run), []);
 });
