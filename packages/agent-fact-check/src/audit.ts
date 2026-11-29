@@ -100,10 +100,12 @@ export interface RelationAssertion {
   sourceQuote: string;
   sourceLocation?: Record<string, string | number>;
   polarity?: 'affirmed' | 'negated';
+  directional?: boolean;
   value?: number;
   unit?: string;
   validFrom?: string;
   validTo?: string;
+  period?: string;
   scope?: string;
   contentHash?: string;
   extractionRunId?: string;
