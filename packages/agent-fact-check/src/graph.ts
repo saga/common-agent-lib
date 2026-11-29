@@ -11,6 +11,7 @@ export interface SerializedGraphEdge {
   key: string;
   predicate: string;
   polarity?: 'affirmed' | 'negated';
+  directional?: boolean;
   value?: number;
   unit?: string;
   valid_from?: string;
@@ -68,6 +69,7 @@ export function relationAssertionsFromGraph(
       predicate: edge.predicate,
       object: edge.target,
       ...(edge.polarity ? { polarity: edge.polarity } : {}),
+      ...(edge.directional !== undefined ? { directional: edge.directional } : {}),
       ...(edge.value !== undefined ? { value: edge.value } : {}),
       ...(edge.unit ? { unit: edge.unit } : {}),
       ...(edge.valid_from ? { validFrom: edge.valid_from } : {}),
