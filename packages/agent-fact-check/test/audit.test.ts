@@ -381,3 +381,64 @@ test('records entity identity resolution separately from entity truth', () => {
   const result = validateAuditLedger(ledger);
   assert.equal(result.valid, true, JSON.stringify(result.issues));
 });
+
+
+test('includes worker inputs, model identity and outputs in the audit ledger', () => {
+  const ledger = baseLedger();
+  ledger.workPlan = {
+    schemaVersion: 1,
+    auditId: 'audit-1',
+    workItems: [{
+      id: 'audit-1:claim_verify:claim-1',
+      auditId: 'audit-1',
+      kind: 'claim_verify',
+      subjectId: 'claim-1',
+      inputs: [{ id: 'claim-1', kind: 'claim', contentHash: 'claim-hash' }],
+      sharedContextRefs: [],
+      isolation: { siblingOutputsVisible: false, mutableSharedMemory: false },
+      dependsOn: [],
+      createdAt: '2026-11-29T11:00:00Z',
+    }],
+  };
+  ledger.workExecutions = [{
+    workItemId: 'audit-1:claim_verify:claim-1',
+    worker: {
+      actorId: 'claim-agent-1', actorName: 'Claim verifier', actorKind: 'agent',
+      provider: 'copilot-sdk', model: 'configured-model', promptVersion: 'claim-check-v1',
+    },
+    startedAt: '2026-11-29T11:10:00Z',
+    completedAt: '2026-11-29T11:20:00Z',
+    status: 'completed',
+    inputHashes: { 'claim-1': 'claim-hash' },
+    outputRefs: [{ id: 'result-1', kind: 'evidence', contentHash: 'result-hash' }],
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+});
+
+test('rejects worker outputs produced from changed inputs', () => {
+  const ledger = baseLedger();
+  ledger.workPlan = {
+    schemaVersion: 1,
+    auditId: 'audit-1',
+    workItems: [{
+      id: 'work-1', auditId: 'audit-1', kind: 'claim_verify',
+      subjectId: 'claim-1',
+      inputs: [{ id: 'claim-1', kind: 'claim', contentHash: 'expected' }],
+      sharedContextRefs: [],
+      isolation: { siblingOutputsVisible: false, mutableSharedMemory: false },
+      dependsOn: [], createdAt: '2026-11-29T11:00:00Z',
+    }],
+  };
+  ledger.workExecutions = [{
+    workItemId: 'work-1',
+    worker: { actorId: 'agent', actorName: 'Agent', actorKind: 'agent' },
+    startedAt: '2026-11-29T11:00:00Z',
+    completedAt: '2026-11-29T11:10:00Z',
+    status: 'completed',
+    inputHashes: { 'claim-1': 'changed' },
+    outputRefs: [{ id: 'out', kind: 'evidence', contentHash: 'out-hash' }],
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'work_execution_invalid'));
+});
