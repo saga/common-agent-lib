@@ -112,7 +112,7 @@ export function validateWorkExecutions(
     if (execution.status === 'completed' && execution.outputRefs.length === 0) {
       issues.push('completed_without_output:' + execution.workItemId);
     }
-    for (const input of item.inputs) {
+    for (const input of [...item.inputs, ...item.sharedContextRefs]) {
       if (execution.inputHashes[input.id] !== input.contentHash) {
         issues.push('input_hash_mismatch:' + execution.workItemId + ':' + input.id);
       }
