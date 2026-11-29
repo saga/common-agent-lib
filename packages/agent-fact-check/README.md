@@ -48,7 +48,7 @@ npm test --workspace=@saga/agent-fact-check
 npm run evaluate --workspace=@saga/agent-fact-check -- ./observations.json
 ```
 
-The observation file shape is `{ "observations": [...] }`; each entry uses `FactCheckEvaluationObservation`. Metrics include extraction precision/recall, high-priority omission rate, verdict accuracy, evidence-relation accuracy and audit-validation accuracy. A metric with no denominator is `null`, not zero. This initial dataset is a regression seed, not a statistically representative benchmark.
+The observation file shape is `{ "observations": [...] }`; each entry uses `FactCheckEvaluationObservation`. Metrics include extraction precision/recall, high-priority omission rate, citation-state accuracy, verdict accuracy, evidence-relation accuracy and audit-validation accuracy. A metric with no denominator is `null`, not zero. This initial dataset is a regression seed, not a statistically representative benchmark.
 
 ## Minimal usage
 
