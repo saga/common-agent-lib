@@ -12,6 +12,7 @@ from .models import (
     Cluster,
     DocumentGraph,
     Entity,
+    EntityMention,
     EntityProfile,
     EntityType,
     ExtractionSnapshot,
@@ -61,9 +62,35 @@ def extract_document(
         claim_ids=claim_ids or [],
         source_location=source_location,
         source_quote=source_quote,
+        entity_mentions=[
+            EntityMention(
+                id=f"{document_id}:{chunk_id}:{entity.name}:{start}",
+                entity_name=entity.name,
+                start_char=start,
+                end_char=start + len(entity.name),
+                quote=entity.name,
+            )
+            for entity in extracted.entities
+            for start in _find_exact_occurrences(text, entity.name)
+        ],
         entities=extracted.entities,
         relations=extracted.relations,
     )
+
+
+def _find_exact_occurrences(text: str, value: str) -> list[int]:
+    """Return non-overlapping exact source offsets; never ask the model to invent spans."""
+    if not value:
+        return []
+    positions: list[int] = []
+    cursor = 0
+    while True:
+        position = text.find(value, cursor)
+        if position < 0:
+            break
+        positions.append(position)
+        cursor = position + max(1, len(value))
+    return positions
 
 
 def validate_extracted_graph(graph: ExtractedGraph) -> None:
@@ -171,8 +198,14 @@ def build_graph(
             descriptions = node.setdefault("descriptions", [])
             if entity.description and entity.description not in descriptions:
                 descriptions.append(entity.description)
+            mention_records = [
+                mention.model_dump(mode="json")
+                for mention in document.entity_mentions
+                if mention.entity_name == entity.name
+            ]
             node.setdefault("source_mentions", []).append({
                 "surface_name": entity.name,
+                "exact_mentions": mention_records,
                 "document_id": document.document_id,
                 "chunk_id": document.chunk_id,
                 "content_hash": document.content_hash,
