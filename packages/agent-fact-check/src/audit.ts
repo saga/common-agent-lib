@@ -322,6 +322,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (!assertion.sourceDocumentId.trim() || !assertion.chunkId.trim() || !assertion.sourceQuote.trim()) {
       issue('relation_assertion_missing_provenance', 'Relation assertion requires source document, chunk and exact source quote.', assertion.id, 'relationAssertions');
     }
+    if (assertion.graphArtifactId && !(ledger.artifacts ?? []).some((x) => x.id === assertion.graphArtifactId && x.role === 'graph_snapshot')) issue('unknown_artifact', 'Relation assertion graph snapshot reference is missing or has the wrong artifact role.', assertion.id, 'relationAssertions.graphArtifactId');
     if (assertion.claimIds.length === 0) {
       issue('relation_assertion_missing_claim', 'Relation assertion must map to at least one original Claim.', assertion.id, 'relationAssertions.claimIds');
     }
@@ -331,7 +332,6 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         issue('relation_assertion_unknown_claim', 'Relation assertion refers to an unknown Claim.', assertion.id, 'relationAssertions.claimIds');
         continue;
       }
-      if (assertion.graphArtifactId && !(ledger.artifacts ?? []).some((x) => x.id === assertion.graphArtifactId && x.role === 'graph_snapshot')) issue('unknown_artifact', 'Relation assertion graph snapshot reference is missing or has the wrong artifact role.', assertion.id, 'relationAssertions.graphArtifactId');
       if (claim.document.documentId !== assertion.sourceDocumentId) {
         issue('relation_assertion_source_mismatch', 'Relation assertion source document differs from its Claim source document.', assertion.id, 'relationAssertions.sourceDocumentId');
       }
