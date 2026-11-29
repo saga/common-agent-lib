@@ -29,6 +29,7 @@ const assessment: VerificationAssessment = {
   checkedAt: '2026-11-29T12:00:00Z',
   mode: 'historical',
   confidence: 'high',
+  actor: { kind: 'agent', id: 'fact-check-reviewer-v1', name: 'Fact Check Reviewer', provider: 'copilot-sdk', model: 'configured-model', promptVersion: 'assessment-v1' },
 };
 function baseLedger(): AuditLedger {
   return {
