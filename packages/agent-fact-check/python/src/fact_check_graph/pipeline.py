@@ -35,6 +35,12 @@ def extract_document(
     claim_ids: list[str] | None = None,
     source_location: dict[str, str | int] | None = None,
     source_quote: str | None = None,
+    provider: str | None = None,
+    model_version: str | None = None,
+    prompt_version: str | None = None,
+    extraction_run_id: str | None = None,
+    task_id: str | None = None,
+    worker_id: str | None = None,
 ) -> DocumentGraph:
     """Run one joint structured extraction for one caller-supplied document chunk."""
     extracted = extractor.extract(text)
@@ -46,6 +52,12 @@ def extract_document(
         chunk_id=chunk_id,
         content_hash=content_sha256(text),
         extraction_model=extraction_model,
+        provider=provider,
+        model_version=model_version,
+        prompt_version=prompt_version or EXTRACTION_PROMPT_VERSION,
+        extraction_run_id=extraction_run_id,
+        task_id=task_id,
+        worker_id=worker_id,
         claim_ids=claim_ids or [],
         source_location=source_location,
         source_quote=source_quote,
@@ -159,6 +171,21 @@ def build_graph(
             descriptions = node.setdefault("descriptions", [])
             if entity.description and entity.description not in descriptions:
                 descriptions.append(entity.description)
+            node.setdefault("source_mentions", []).append({
+                "surface_name": entity.name,
+                "document_id": document.document_id,
+                "chunk_id": document.chunk_id,
+                "content_hash": document.content_hash,
+                "claim_ids": list(document.claim_ids),
+                "source_location": document.source_location,
+                "source_quote": document.source_quote,
+                "extraction_run_id": document.extraction_run_id,
+                "task_id": document.task_id,
+                "worker_id": document.worker_id,
+                "extraction_model": document.extraction_model,
+                "model_version": document.model_version,
+                "prompt_version": document.prompt_version,
+            })
 
         for index, relation in enumerate(document.relations):
             source = alias_to_canonical[relation.source]
@@ -174,6 +201,13 @@ def build_graph(
                 source_location=document.source_location,
                 source_quote=document.source_quote,
                 assertion_status="candidate",
+                content_hash=document.content_hash,
+                extraction_run_id=document.extraction_run_id,
+                task_id=document.task_id,
+                worker_id=document.worker_id,
+                extraction_model=document.extraction_model,
+                model_version=document.model_version,
+                prompt_version=document.prompt_version,
             )
     return graph
 
@@ -203,10 +237,14 @@ def make_snapshot(
     documents: list[DocumentGraph],
     *,
     extractor: str,
+    run_id: str | None = None,
+    created_at: str | None = None,
 ) -> ExtractionSnapshot:
     return ExtractionSnapshot(
         extractor=extractor,
         prompt_version=EXTRACTION_PROMPT_VERSION,
+        run_id=run_id,
+        created_at=created_at,
         documents=documents,
     )
 
