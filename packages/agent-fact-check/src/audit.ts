@@ -104,7 +104,7 @@ export type AuditIssueCode =
   | 'citation_identity_unresolved' | 'citation_locator_unverified'
   | 'citation_support_without_passage' | 'numeric_check_without_claim'
   | 'numeric_check_missing_inputs' | 'numeric_check_invalid'
-  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp'\n  | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_without_evidence'\n  | 'conflicting_evidence_missing_both_sides';
+  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp'\n  | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_passage_not_linked' | 'assessment_without_evidence'\n  | 'conflicting_evidence_missing_both_sides';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -202,8 +202,8 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       if (!blockIds.has(blockId)) issue('unknown_block', 'Claim audit record refers to an unknown block.', blockId, 'claimRecords.blockIds');
     }
     const assessment = assessmentByClaim.get(record.claimId);
-    if (record.status === 'completed' && !assessment) {
-      issue('completed_without_assessment', 'Completed Claim requires a VerificationAssessment.', record.claimId, 'claimRecords.status');
+    if (['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(record.status) && !assessment) {
+      issue('completed_without_assessment', 'Terminal Claim status requires a VerificationAssessment.', record.claimId, 'claimRecords.status');
     }
     if (record.status === 'no_relevant_evidence' && assessment?.verdict !== 'unverifiable') {
       issue('invalid_no_evidence_verdict', 'No relevant evidence must not be represented as contradicted or supported.', record.claimId, 'assessments.verdict');
@@ -244,6 +244,8 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     for (const passageId of assessment.evidencePassageIds) {
       if (!passageById.has(passageId)) {
         issue('assessment_unknown_passage', 'Assessment refers to an unknown evidence passage.', assessment.id, 'assessments.evidencePassageIds');
+      } else if (!ledger.evidenceLinks.some((x) => x.claimId === assessment.claimId && x.evidencePassageId === passageId)) {
+        issue('assessment_passage_not_linked', 'Assessment evidence passage must have an explicit Claim-Evidence relation.', assessment.id, 'assessments.evidencePassageIds');
       }
     }
     const claimLinks = ledger.evidenceLinks.filter((x) => x.claimId === assessment.claimId && x.relation !== 'irrelevant');
