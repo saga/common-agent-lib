@@ -236,9 +236,18 @@ export function validateConsistencyReview(run: ConsistencyReviewRun): string[] {
   const assertionById = new Map(run.assertions.map((x) => [x.id, x]));
   const findingIds = new Set<string>();
   const assertionIds = new Set<string>();
+  const sourceAuditIds = new Set<string>();
+  for (const source of run.sourceAuditRevisions) {
+    if (sourceAuditIds.has(source.auditId)) issues.push('duplicate_source_audit:' + source.auditId);
+    sourceAuditIds.add(source.auditId);
+    if (!Number.isSafeInteger(source.revision) || source.revision < 1 || !source.ledgerHash.trim()) {
+      issues.push('invalid_source_audit_revision:' + source.auditId);
+    }
+  }
   for (const assertion of run.assertions) {
     if (assertionIds.has(assertion.id)) issues.push('duplicate_assertion:' + assertion.id);
     assertionIds.add(assertion.id);
+    if (!assertion.sourceDocumentId.trim() || !assertion.sourceQuote.trim()) issues.push('assertion_missing_source:' + assertion.id);
   }
   for (const finding of run.findings) {
     if (findingIds.has(finding.id)) issues.push('duplicate_finding:' + finding.id);
@@ -247,10 +256,19 @@ export function validateConsistencyReview(run: ConsistencyReviewRun): string[] {
     const left = assertionById.get(leftId);
     const right = assertionById.get(rightId);
     if (!left || !right) issues.push('finding_unknown_assertion:' + finding.id);
-    else if (left.sourceDocumentId === right.sourceDocumentId) issues.push('finding_same_document:' + finding.id);
+    else {
+      if (left.sourceDocumentId === right.sourceDocumentId) issues.push('finding_same_document:' + finding.id);
+      const expectedTargets = [
+        { kind: left.targetKind, id: left.targetId },
+        { kind: right.targetKind, id: right.targetId },
+      ];
+      if (JSON.stringify(finding.targetRefs) !== JSON.stringify(expectedTargets)) issues.push('finding_target_mismatch:' + finding.id);
+      if (JSON.stringify(finding.documentIds) !== JSON.stringify([left.sourceDocumentId, right.sourceDocumentId])) issues.push('finding_document_mismatch:' + finding.id);
+    }
     if (finding.requiresReview !== true) issues.push('finding_must_require_review:' + finding.id);
   }
   const resolutionIds = new Set<string>();
+  const latestResolution = new Map<string, ConsistencyResolution>();
   for (const resolution of run.resolutions) {
     if (resolutionIds.has(resolution.id)) issues.push('duplicate_resolution:' + resolution.id);
     resolutionIds.add(resolution.id);
@@ -261,11 +279,14 @@ export function validateConsistencyReview(run: ConsistencyReviewRun): string[] {
     if (resolution.actor.kind === 'model' && (!resolution.actor.provider || !resolution.actor.model)) {
       issues.push('resolution_missing_model_identity:' + resolution.id);
     }
+    const current = latestResolution.get(resolution.findingId);
+    if (!current || Date.parse(resolution.resolvedAt) >= Date.parse(current.resolvedAt)) latestResolution.set(resolution.findingId, resolution);
   }
   if (run.status === 'reviewed' && run.findings.some((finding) =>
-    !run.resolutions.some((resolution) => resolution.findingId === finding.id && resolution.decision !== 'unresolved'))) {
+    latestResolution.get(finding.id)?.decision === undefined || latestResolution.get(finding.id)?.decision === 'unresolved')) {
     issues.push('reviewed_with_unresolved_findings');
   }
+  if (run.assertions.length > 0 && run.sourceAuditRevisions.length === 0) issues.push('missing_source_audit_revisions');
   return issues;
 }
 
