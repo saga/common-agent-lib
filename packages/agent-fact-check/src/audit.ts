@@ -347,7 +347,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
       || (entity.actor.kind === 'model' && (!entity.actor.provider || !entity.actor.model))) {
       issue('entity_identity_missing_actor', 'Entity resolution must identify its human, agent, model or rule.', entity.id, 'entityIdentityAssessments.actor');
     }
-    if (!entity.rationale.trim() || entity.sourceMentionRefs.length === 0) {
+    if (!entity.rationale.trim() || entity.sourceMentionRefs.length === 0 || !artifactById.has(entity.graphArtifactId)) {
       issue('entity_identity_missing_source', 'Entity resolution requires a rationale and source mention references.', entity.id, 'entityIdentityAssessments');
     }
     for (const passageId of entity.evidencePassageIds) {
