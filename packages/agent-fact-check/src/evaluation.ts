@@ -10,14 +10,14 @@ export interface FactCheckEvaluationCase {
   goldClaimIds: string[];
   highPriorityClaimIds?: string[];
   goldVerdicts?: Record<string, string>;
-  goldEvidenceRelations?: Record<string, string>;
+  goldEvidenceRelations?: Record<string, string>;\n  goldCitationStates?: Record<string, string>;
   expectedAuditValid?: boolean;
 }
 export interface FactCheckEvaluationObservation {
   caseId: string;
   predictedClaimIds: string[];
   predictedVerdicts?: Record<string, string>;
-  predictedEvidenceRelations?: Record<string, string>;
+  predictedEvidenceRelations?: Record<string, string>;\n  predictedCitationStates?: Record<string, string>;
   auditValid?: boolean;
 }
 export interface RatioMetric {
@@ -29,7 +29,7 @@ export interface EvaluationMetrics {
   claimExtraction: { precision: RatioMetric; recall: RatioMetric; f1: number | null };
   highPriorityOmissionRate: RatioMetric;
   verdictAccuracy: RatioMetric;
-  evidenceRelationAccuracy: RatioMetric;
+  evidenceRelationAccuracy: RatioMetric;\n  citationStateAccuracy: RatioMetric;
   auditValidationAccuracy: RatioMetric;
   caseCount: number;
 }
@@ -55,7 +55,7 @@ function evaluateGroup(
   let tp = 0, predicted = 0, gold = 0;
   let highPriorityMissed = 0, highPriorityTotal = 0;
   let verdictCorrect = 0, verdictTotal = 0;
-  let relationCorrect = 0, relationTotal = 0;
+  let relationCorrect = 0, relationTotal = 0;\n  let citationCorrect = 0, citationTotal = 0;
   let auditCorrect = 0, auditTotal = 0;
   for (const item of cases) {
     const actual = observations.get(item.id);
@@ -65,7 +65,7 @@ function evaluateGroup(
       highPriorityTotal += item.highPriorityClaimIds?.length ?? 0;
       highPriorityMissed += item.highPriorityClaimIds?.length ?? 0;
       verdictTotal += Object.keys(item.goldVerdicts ?? {}).length;
-      relationTotal += Object.keys(item.goldEvidenceRelations ?? {}).length;
+      relationTotal += Object.keys(item.goldEvidenceRelations ?? {}).length;\n      citationTotal += Object.keys(item.goldCitationStates ?? {}).length;
       if (item.expectedAuditValid !== undefined) auditTotal += 1;
       continue;
     }
@@ -94,7 +94,7 @@ function evaluateGroup(
       if (value === expected) relationCorrect += 1;
       else failures.push({ caseId: item.id, category: item.category, check: 'evidence_relation:' + id, expected, actual: value ?? 'missing' });
     }
-    if (item.expectedAuditValid !== undefined) {
+    for (const [id, expected] of Object.entries(item.goldCitationStates ?? {})) {\n      citationTotal += 1;\n      const value = actual.predictedCitationStates?.[id];\n      if (value === expected) citationCorrect += 1;\n      else failures.push({ caseId: item.id, category: item.category, check: 'citation_state:' + id, expected, actual: value ?? 'missing' });\n    }\n    if (item.expectedAuditValid !== undefined) {
       auditTotal += 1;
       if (actual.auditValid === item.expectedAuditValid) auditCorrect += 1;
       else failures.push({ caseId: item.id, category: item.category, check: 'audit_validity', expected: String(item.expectedAuditValid), actual: String(actual.auditValid) });
@@ -106,7 +106,7 @@ function evaluateGroup(
     claimExtraction: { precision, recall, f1: f1(precision, recall) },
     highPriorityOmissionRate: ratio(highPriorityMissed, highPriorityTotal),
     verdictAccuracy: ratio(verdictCorrect, verdictTotal),
-    evidenceRelationAccuracy: ratio(relationCorrect, relationTotal),
+    evidenceRelationAccuracy: ratio(relationCorrect, relationTotal),\n    citationStateAccuracy: ratio(citationCorrect, citationTotal),
     auditValidationAccuracy: ratio(auditCorrect, auditTotal),
     caseCount: cases.length,
   };
