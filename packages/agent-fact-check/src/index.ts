@@ -1,0 +1,227 @@
+/**
+ * Provider-neutral domain contracts and deterministic helpers for evidence-based
+ * fact checking. Search, parsing, LLM calls and persistence belong to the host.
+ */
+export type ClaimKind =
+  | 'historical_fact' | 'statistical' | 'financial' | 'scientific'
+  | 'technical' | 'regulatory' | 'causal' | 'comparative' | 'forecast' | 'opinion';
+export type ClaimPriority = 'critical' | 'high' | 'normal' | 'low';
+export type Checkability = 'high' | 'medium' | 'low';
+
+export interface DocumentReference {
+  documentId: string;
+  title: string;
+  uri?: string;
+  contentHash?: string;
+  publishedAt?: string;
+}
+export interface SourceLocation {
+  page?: number;
+  section?: string;
+  paragraph?: number;
+  table?: string;
+  figure?: string;
+  /** Exact source passage, not a model-generated summary. */
+  quote: string;
+}
+export interface ClaimMetric {
+  name: string;
+  value: number;
+  unit?: string;
+  period?: string;
+  scope?: string;
+  denominator?: string;
+}
+export interface Claim {
+  id: string;
+  document: DocumentReference;
+  text: string;
+  normalizedText?: string;
+  kind: ClaimKind;
+  priority: ClaimPriority;
+  checkability: Checkability;
+  location: SourceLocation;
+  entities: string[];
+  metrics?: ClaimMetric[];
+  citationMarkers: string[];
+  context?: string;
+}
+
+export type SourceKind =
+  | 'primary' | 'regulatory' | 'audited_financial' | 'peer_reviewed'
+  | 'official_statistics' | 'research_organization' | 'industry_report'
+  | 'news' | 'technical_documentation' | 'other';
+export interface EvidenceSource {
+  id: string;
+  title: string;
+  uri: string;
+  publisher?: string;
+  authors?: string[];
+  sourceKind: SourceKind;
+  publishedAt?: string;
+  accessedAt: string;
+  /** Period or point-in-time described by the evidence. */
+  validTime?: string;
+  contentHash?: string;
+  language?: string;
+  isPrimarySource: boolean;
+  /** Known parent/source IDs, to detect copied or dependent evidence. */
+  derivedFrom: string[];
+  correctionOrRetractionStatus?: 'none_known' | 'corrected' | 'retracted' | 'unknown';
+}
+export interface EvidencePassage {
+  id: string;
+  sourceId: string;
+  text: string;
+  location?: SourceLocation;
+  extractionMethod?: string;
+}
+export type EvidenceRelation = 'supports' | 'contradicts' | 'qualifies' | 'irrelevant';
+export interface ClaimEvidenceLink {
+  claimId: string;
+  evidencePassageId: string;
+  relation: EvidenceRelation;
+  rationale: string;
+  directness: 'direct' | 'indirect';
+  matchedText?: string;
+}
+export type VerificationVerdict =
+  | 'supported' | 'partially_supported' | 'contradicted' | 'unverifiable'
+  | 'outdated' | 'misleading' | 'not_a_factual_claim';
+export type VerificationMode = 'historical' | 'current';
+export interface VerificationAssessment {
+  id: string;
+  claimId: string;
+  verdict: VerificationVerdict;
+  summary: string;
+  reasoning: string;
+  evidencePassageIds: string[];
+  limitations: string[];
+  checkedAt: string;
+  mode: VerificationMode;
+  /** Confidence in the assessment process, not the probability the claim is true. */
+  confidence: 'high' | 'medium' | 'low';
+  reviewer?: string;
+  supersedesAssessmentId?: string;
+}
+export interface CitationCheck {
+  marker: string;
+  resolvedSourceId?: string;
+  status: 'valid' | 'missing' | 'metadata_mismatch' | 'link_unavailable'
+    | 'does_not_support_claim' | 'indirect_citation' | 'unknown';
+  note?: string;
+}
+export interface NumericCheck {
+  name: string;
+  reportedValue: number;
+  calculatedValue: number;
+  absoluteTolerance?: number;
+  relativeTolerance?: number;
+  unit?: string;
+  formula: string;
+  inputs: Record<string, number>;
+  passed: boolean;
+}
+export interface EvidenceCoverage {
+  totalClaims: number;
+  assessedClaims: number;
+  byVerdict: Record<VerificationVerdict, number>;
+  highPriorityUnverified: string[];
+  claimsWithoutEvidence: string[];
+}
+
+/** CAGR over a positive number of periods; 0.2 represents 20%. */
+export function calculateCagr(beginningValue: number, endingValue: number, periods: number): number {
+  assertFinitePositive(beginningValue, 'beginningValue');
+  assertFinitePositive(endingValue, 'endingValue');
+  assertFinitePositive(periods, 'periods');
+  return (endingValue / beginningValue) ** (1 / periods) - 1;
+}
+/** Percentage change as a decimal. A zero baseline is undefined. */
+export function calculatePercentageChange(previousValue: number, currentValue: number): number {
+  assertFinite(previousValue, 'previousValue');
+  assertFinite(currentValue, 'currentValue');
+  if (previousValue === 0) throw new RangeError('previousValue must not be zero.');
+  return (currentValue - previousValue) / Math.abs(previousValue);
+}
+/** Compares values using explicit absolute and/or relative tolerance. */
+export function compareNumericValues(input: {
+  reportedValue: number;
+  calculatedValue: number;
+  absoluteTolerance?: number;
+  relativeTolerance?: number;
+}): boolean {
+  assertFinite(input.reportedValue, 'reportedValue');
+  assertFinite(input.calculatedValue, 'calculatedValue');
+  const absoluteTolerance = input.absoluteTolerance ?? 0;
+  const relativeTolerance = input.relativeTolerance ?? 0;
+  assertFiniteNonNegative(absoluteTolerance, 'absoluteTolerance');
+  assertFiniteNonNegative(relativeTolerance, 'relativeTolerance');
+  const difference = Math.abs(input.reportedValue - input.calculatedValue);
+  return difference <= Math.max(absoluteTolerance, Math.abs(input.calculatedValue) * relativeTolerance);
+}
+
+/** Coverage is a transparent count, not a document truth score. */
+export function summarizeEvidenceCoverage(
+  claims: Claim[],
+  assessments: VerificationAssessment[],
+  links: ClaimEvidenceLink[],
+): EvidenceCoverage {
+  const byVerdict: EvidenceCoverage['byVerdict'] = {
+    supported: 0, partially_supported: 0, contradicted: 0, unverifiable: 0,
+    outdated: 0, misleading: 0, not_a_factual_claim: 0,
+  };
+  const assessmentByClaim = new Map<string, VerificationAssessment>();
+  for (const assessment of assessments) assessmentByClaim.set(assessment.claimId, assessment);
+  const claimsWithoutEvidence: string[] = [];
+  const highPriorityUnverified: string[] = [];
+  for (const claim of claims) {
+    const assessment = assessmentByClaim.get(claim.id);
+    if (assessment) byVerdict[assessment.verdict] += 1;
+    const hasEvidence = links.some((link) => link.claimId === claim.id && link.relation !== 'irrelevant');
+    if (!hasEvidence) claimsWithoutEvidence.push(claim.id);
+    if ((claim.priority === 'critical' || claim.priority === 'high')
+      && (!assessment || ['unverifiable', 'contradicted', 'misleading', 'outdated'].includes(assessment.verdict))) {
+      highPriorityUnverified.push(claim.id);
+    }
+  }
+  return {
+    totalClaims: claims.length,
+    assessedClaims: assessmentByClaim.size,
+    byVerdict,
+    highPriorityUnverified,
+    claimsWithoutEvidence,
+  };
+}
+
+/** Returns known transitive source dependencies; this does not judge source quality. */
+export function findSharedEvidenceAncestors(sources: EvidenceSource[]): Map<string, string[]> {
+  const byId = new Map(sources.map((source) => [source.id, source]));
+  const ancestors = new Map<string, Set<string>>();
+  const visit = (id: string, visiting: Set<string>): Set<string> => {
+    const known = ancestors.get(id);
+    if (known) return known;
+    if (visiting.has(id)) return new Set();
+    const nextVisiting = new Set(visiting).add(id);
+    const result = new Set<string>();
+    for (const parentId of byId.get(id)?.derivedFrom ?? []) {
+      result.add(parentId);
+      for (const ancestor of visit(parentId, nextVisiting)) result.add(ancestor);
+    }
+    ancestors.set(id, result);
+    return result;
+  };
+  for (const source of sources) visit(source.id, new Set());
+  return new Map(sources.map((source) => [source.id, [...(ancestors.get(source.id) ?? [])]]));
+}
+function assertFinite(value: number, name: string): void {
+  if (!Number.isFinite(value)) throw new TypeError(name + ' must be finite.');
+}
+function assertFinitePositive(value: number, name: string): void {
+  assertFinite(value, name);
+  if (value <= 0) throw new RangeError(name + ' must be greater than zero.');
+}
+function assertFiniteNonNegative(value: number, name: string): void {
+  assertFinite(value, name);
+  if (value < 0) throw new RangeError(name + ' must not be negative.');
+}
