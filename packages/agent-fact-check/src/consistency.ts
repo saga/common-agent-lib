@@ -1,5 +1,6 @@
 import type { AuditLedger, RelationAssertion } from './audit.js';
-import type { AssessmentActor } from './index.js';
+import { buildEvidenceSourceLineage } from './index.js';
+import type { AssessmentActor, EvidenceSourceLineage } from './index.js';
 
 export type ConsistencyFindingKind =
   | 'corroborates'
@@ -10,6 +11,7 @@ export type ConsistencyFindingKind =
   | 'temporal_difference'
   | 'scope_difference'
   | 'context_incomplete'
+  | 'independence_unknown'
   | 'shared_upstream_source';
 
 export interface ConsistencyAssertion {
@@ -33,8 +35,10 @@ export interface ConsistencyAssertion {
   validTo?: string;
   period?: string;
   scope?: string;
-  /** Stable upstream source IDs, not merely URLs of derivative copies. */
+  /** Stable upstream source IDs, including the source itself, not merely derivative URLs. */
   sourceLineageIds?: string[];
+  /** Only verified_independent permits a corroboration finding. Missing means unknown. */
+  independenceStatus?: 'verified_independent' | 'known_dependent' | 'unknown';
 }
 
 export interface CrossDocumentConsistencyFinding {
@@ -175,12 +179,17 @@ export function compareCrossDocumentAssertions(
             'The same single-valued predicate has different object values for the same subject, period and scope. Confirm predicate cardinality and entity identity before deciding.'));
           continue;
         }
-        if (sameObject && a.polarity && b.polarity && a.polarity === b.polarity) {
+        if (sameObject && a.polarity && b.polarity && a.polarity === b.polarity
+          && a.independenceStatus === 'verified_independent'
+          && b.independenceStatus === 'verified_independent') {
           findings.push(makeFinding('corroborates', a, b,
-            'Both documents make the same normalized assertion. Source independence still requires separate review.'));
+            'Both documents make the same normalized assertion and both source lineages were explicitly reviewed as independent.'));
+        } else if (sameObject && a.polarity && b.polarity && a.polarity === b.polarity) {
+          findings.push(makeFinding('independence_unknown', a, b,
+            'The assertions match, but at least one source lineage has not been verified independent. Do not count this as independent corroboration.'));
         } else {
           findings.push(makeFinding('context_incomplete', a, b,
-            'The normalized assertions match, but there is insufficient metadata to establish independent corroboration.'));
+            'The normalized assertions match, but there is insufficient metadata to establish comparable assertions or independent corroboration.'));
         }
       }
     }
@@ -239,7 +248,11 @@ export function compareCrossDocumentAssertions(
   return findings;
 }
 
-function fromRelation(relation: RelationAssertion, sourceAuditId: string, sourceLineageIds: string[] = []): ConsistencyAssertion {
+function fromRelation(
+  relation: RelationAssertion,
+  sourceAuditId: string,
+  lineage: Pick<EvidenceSourceLineage, 'status' | 'sourceLineageIds'> = { status: 'unknown', sourceLineageIds: [] },
+): ConsistencyAssertion {
   return {
     id: relation.id,
     targetKind: 'relation_assertion',
@@ -259,17 +272,47 @@ function fromRelation(relation: RelationAssertion, sourceAuditId: string, source
     ...(relation.validTo ? { validTo: relation.validTo } : {}),
     ...(relation.period ? { period: relation.period } : {}),
     ...(relation.scope ? { scope: relation.scope } : {}),
-    sourceLineageIds,
+    sourceLineageIds: lineage.sourceLineageIds,
+    independenceStatus: lineage.status,
   };
 }
 
-/** Build comparable assertions from relation records; lineage is supplied by the host source resolver. */
+function lineageForPassages(ledger: AuditLedger, passageIds: string[]): Pick<EvidenceSourceLineage, 'status' | 'sourceLineageIds'> {
+  const passageById = new Map(ledger.passages.map((passage) => [passage.id, passage]));
+  const sourceIds = [...new Set(passageIds
+    .map((passageId) => passageById.get(passageId)?.sourceId)
+    .filter((sourceId): sourceId is string => Boolean(sourceId)))];
+  if (sourceIds.length === 0) return { status: 'unknown', sourceLineageIds: [] };
+  const lineageBySource = buildEvidenceSourceLineage(ledger.sources);
+  const records = sourceIds.map((sourceId) => lineageBySource.get(sourceId))
+    .filter((item): item is EvidenceSourceLineage => Boolean(item));
+  if (records.length !== sourceIds.length) return { status: 'unknown', sourceLineageIds: sourceIds.sort() };
+  const status = records.every((item) => item.status === 'verified_independent')
+    ? 'verified_independent'
+    : records.every((item) => item.status !== 'unknown') ? 'known_dependent' : 'unknown';
+  return {
+    status,
+    sourceLineageIds: [...new Set(records.flatMap((item) => item.sourceLineageIds))].sort(),
+  };
+}
+
+/** Build relation assertions with lineage derived from the exact inspected passages used for each relation. */
 export function consistencyAssertionsFromLedger(
   ledger: AuditLedger,
   sourceLineageByDocument: Record<string, string[]> = {},
 ): ConsistencyAssertion[] {
-  return (ledger.relationAssertions ?? []).map((relation) =>
-    fromRelation(relation, ledger.auditId, sourceLineageByDocument[relation.sourceDocumentId] ?? []));
+  return (ledger.relationAssertions ?? []).map((relation) => {
+    const passageIds = (ledger.relationEvidenceLinks ?? [])
+      .filter((link) => link.relationAssertionId === relation.id && link.relation !== 'irrelevant')
+      .map((link) => link.evidencePassageId);
+    const lineage = passageIds.length > 0
+      ? lineageForPassages(ledger, passageIds)
+      : {
+        status: 'unknown' as const,
+        sourceLineageIds: sourceLineageByDocument[relation.sourceDocumentId] ?? [],
+      };
+    return fromRelation(relation, ledger.auditId, lineage);
+  });
 }
 
 export interface ConsistencySourceAuditRevision {
@@ -385,7 +428,14 @@ export function consistencyAssertionsFromLedgers(
           ...(metric.unit ? { unit: metric.unit } : {}),
           ...(metric.period ? { period: metric.period } : {}),
           ...(metric.scope ? { scope: metric.scope } : {}),
-          sourceLineageIds: sourceLineageByDocument[claim.document.documentId] ?? [],
+          ...(() => {
+            const lineage = lineageForPassages(
+              ledger,
+              ledger.evidenceLinks.filter((link) => link.claimId === claim.id && link.relation !== 'irrelevant')
+                .map((link) => link.evidencePassageId),
+            );
+            return { sourceLineageIds: lineage.sourceLineageIds, independenceStatus: lineage.status };
+          })(),
         });
       }
     }
