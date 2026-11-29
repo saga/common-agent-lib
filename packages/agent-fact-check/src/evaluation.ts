@@ -63,6 +63,7 @@ function evaluateGroup(
       failures.push({ caseId: item.id, category: item.category, check: 'observation', expected: 'present', actual: 'missing' });
       gold += item.goldClaimIds.length;
       highPriorityTotal += item.highPriorityClaimIds?.length ?? 0;
+      highPriorityMissed += item.highPriorityClaimIds?.length ?? 0;
       verdictTotal += Object.keys(item.goldVerdicts ?? {}).length;
       relationTotal += Object.keys(item.goldEvidenceRelations ?? {}).length;
       if (item.expectedAuditValid !== undefined) auditTotal += 1;
