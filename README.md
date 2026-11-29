@@ -11,9 +11,7 @@
 | `@saga/agent-tracing` | Agent 轨迹记录、trace/span 关联、Token Usage 聚合、Artifact Reference、敏感信息脱敏、事件载荷限制、SQLite 持久化与查询 | `@saga/agent-contracts` + `node:sqlite` |
 | `@saga/agent-stage-cache` | 阶段级输入指纹、输出完整性、语义校验、原子写入、并发去重与 Manifest 更新 | 无 |
 | **@saga/document-core** | 文档统一契约、预算分批、逻辑分页、翻译结果校验 | 无 |
-| `@saga/agent-fact-check` | Claim / Relation 独立核查、Evidence Ledger、可信度、跨文档一致性、Audit Validator 和 Evaluation | 无 |
-| `@saga/agent-fact-check-store-sqlite` | Audit Ledger append-only revisions、SHA-256 不可变 Artifact、Consistency Review 持久化 | `@saga/agent-fact-check` + `node:sqlite` |
-| `@saga/agent-fact-check-worker-copilot` | 每个核查任务使用独立 Copilot Session，输入 Hash 校验和 Worker provenance | `@saga/agent-fact-check` + `@saga/copilot-agent-runtime` |
+| `@saga/agent-fact-check` | Claim / Relation 核查、Evidence Ledger、可信度、跨文档一致性、Audit Validator、Evaluation、SQLite 持久化和隔离 Copilot Worker | `@github/copilot-sdk` + Node 内置 `node:sqlite` |
 | `@saga/agent-context` | 确定性 Context 组装、预算控制、来源保留、重复项和省略原因 | 无 |
 | `@saga/agent-context-explorer` | LLM 请求/响应检查、saga AgentEvent / Trajectory 适配、Session 时间轴、Tool 生命周期、Usage / Context Usage、Provenance、Compaction 分析、Ant Design + Ant Design X Debugger | React, antd, @ant-design/x (peer) |
 | `@saga/agent-knowledge` | Knowledge schema、provenance、抽取契约、catalog、deterministic retrieval、safe rendering | `zod` |
@@ -29,7 +27,7 @@
 
 CodeBuddy / WorkBuddy SDK 的 option 是否生效取决于具体 API surface，而不只是字段名称。跨版本兼容性探针、`query()` 与 V2 Session 的已知差异、上下文窗口配置与会话池边界记录在 [CodeBuddy SDK Compatibility Notes](docs/codebuddy-sdk-compatibility.md)；后续升级应按文档的声明、编译和实际传输三层证据复核。
 
-Fact-checking Agent 的需求分析、领域模型、核查 Pipeline、边界与分阶段计划见 [Fact-checking Agent 设计分析](docs/fact-check-agent-design.md)。 实施进度、Ledger Validator、关系级核查、跨文档一致性、持久化与 Worker 计划见 [Fact Check 实施计划](docs/fact-check-implementation-plan.md)；关键决策见 [ADR 0019](docs/adr/0019-fact-check-persistence-relations-and-consistency.md)。
+Fact-checking Agent 以单一 npm package `@saga/agent-fact-check` 提供完整能力，内部按 domain、storage、worker 模块拆分。需求分析、领域模型、核查 Pipeline、边界与分阶段计划见 [Fact-checking Agent 设计分析](docs/fact-check-agent-design.md)。 实施进度、Ledger Validator、关系级核查、跨文档一致性、持久化与 Worker 计划见 [Fact Check 实施计划](docs/fact-check-implementation-plan.md)；关键决策见 [ADR 0019](docs/adr/0019-fact-check-persistence-relations-and-consistency.md)。
 
 可复用的 Agent 执行流程见 [Fact Check Skill](skills/fact-check/SKILL.md)，按需加载[审计账本与完整性协议](skills/fact-check/references/audit-ledger-and-completeness.md)、金融、学术和技术报告核查参考资料。
 

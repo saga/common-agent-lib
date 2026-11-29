@@ -3,9 +3,9 @@ import test from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { validateAuditLedger } from '@saga/agent-fact-check';
-import { createShanghaiAiClaimCase, shanghaiAiClaimAuditId } from '../../agent-fact-check/test/fixtures/shanghai-ai-claim.js';
-import { SqliteFactCheckStore } from '../src/index.js';
+import { validateAuditLedger } from '../src/index.js';
+import { createShanghaiAiClaimCase, shanghaiAiClaimAuditId } from './fixtures/shanghai-ai-claim.js';
+import { SqliteFactCheckStore } from '../src/storage/sqlite.js';
 
 test('persists and reloads the complete Shanghai AI-cause case with immutable source artifacts', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'fact-check-real-case-'));

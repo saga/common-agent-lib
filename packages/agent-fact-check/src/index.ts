@@ -295,3 +295,7 @@ export * from './graph.js';
 export * from './workers.js';
 
 export * from './consistency.js';
+
+export * from './storage/sqlite.js';
+
+export * from './workers/copilot.js';

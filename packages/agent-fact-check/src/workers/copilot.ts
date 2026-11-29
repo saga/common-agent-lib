@@ -9,7 +9,7 @@ export interface CopilotFactCheckRuntimePort {
 }
 import type {
   FactCheckWorkExecution, FactCheckWorkItem, FactCheckWorkerIdentity, ImmutableInputRef,
-} from '@saga/agent-fact-check';
+} from '../workers.js';
 
 export interface ResolvedWorkerInput {
   ref: ImmutableInputRef;

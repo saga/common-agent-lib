@@ -3,8 +3,10 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, wri
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import type { AuditArtifactReference, AuditLedger, ConsistencyReviewRun } from '@saga/agent-fact-check';
-import { validateAuditLedger, validateConsistencyReview } from '@saga/agent-fact-check';
+import type { AuditArtifactReference, AuditLedger } from '../audit.js';
+import type { ConsistencyReviewRun } from '../consistency.js';
+import { validateAuditLedger } from '../audit.js';
+import { validateConsistencyReview } from '../consistency.js';
 
 export interface SqliteFactCheckStoreOptions {
   filename: string;

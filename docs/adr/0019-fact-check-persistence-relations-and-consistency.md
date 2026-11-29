@@ -1,54 +1,65 @@
-# ADR 0019: Persistent Fact Check artifacts, relation verification and cross-document consistency
+# ADR 0019: Fact Check persistence, relation verification and a single package
 
 - Status: Accepted
 - Date: 2026-11-29
 
 ## Context
 
-The Fact Check domain now has traceable Claims, Entity/Relation extraction, evidence links, credibility ratings and isolated worker contracts. The remaining gap is operational: the ledger and source artifacts need durable storage; relation assertions need their own verdict lifecycle; and assertions repeated across documents need deterministic conflict detection without silently deciding which source is correct.
+Fact Check now has traceable Claims, Entity/Relation extraction, evidence links, credibility ratings, isolated worker contracts, relation-level verification and cross-document consistency checks. The implementation had been split into three npm workspace packages: the domain library, SQLite persistence adapter and Copilot worker adapter.
+
+That split created installation and version-management overhead without creating independent product boundaries. Both adapters are tightly scoped extensions of the same Fact Check capability and should be shipped and versioned together.
 
 ## Decisions
 
-### 1. Keep the domain package provider- and storage-neutral
+### 1. Publish one Fact Check package
 
-Keep `@saga/agent-fact-check` focused on contracts and deterministic functions. Implement local durable storage in a separate `@saga/agent-fact-check-store-sqlite` adapter using Node's built-in `node:sqlite`; do not add SQLite imports to the domain package.
+Use **one installable package: `@saga/agent-fact-check`**.
 
-Store append-only ledger revisions and immutable content-addressed artifacts. SQLite stores metadata and serialized ledger revisions; the filesystem stores artifact bytes. JSON remains the portable interchange/export format. A local SQLite adapter is the first implementation, not a claim that all deployments must use SQLite.
+Keep implementation boundaries inside that package:
 
-### 2. Verify relation assertions independently
+- `src/`: provider-neutral Claim, Evidence, relation, audit, credibility, evaluation and consistency contracts.
+- `src/storage/sqlite.ts`: local SQLite ledger revisions and immutable filesystem artifacts.
+- `src/workers/copilot.ts`: fresh-session Copilot worker adapter.
 
-An extracted relation is a candidate assertion, not a fact. Add relation-specific status and assessment records, with the same evidence-link, assessor, timestamp, limitations and credibility attribution principles used for Claims. A relation verdict must cite passages linked directly to that relation.
+The package root exports the complete API. Explicit subpath exports (`/sqlite` and `/copilot-worker`) are also available. Do not create or publish separate Fact Check npm packages for these adapters.
 
-### 3. Separate candidate discovery from deterministic consistency checks
+This is a packaging decision, not a reason to merge all code into one file. Keep domain, storage and runtime code in separate modules, and keep adapter dependencies out of domain implementation files.
 
-Use model-assisted extraction/entity resolution to propose comparable assertions. Use deterministic code for exact normalization, grouping, date-range overlap, scope matching and numeric comparisons. Do not ask a model to invent conflict labels without retaining the compared source assertions.
+### 2. Persist audit ledgers and source artifacts
 
-A consistency finding is a review item, not an automatic verdict. Distinguish:
-- contradiction: same subject/predicate/object and overlapping time/scope, but incompatible polarity or values;
-- temporal difference: non-overlapping validity periods; not a contradiction by itself;
-- scope difference: different populations/geographies/denominators; not comparable unless scope equivalence is established;
-- corroboration: independent documents support the same normalized assertion;
-- source duplication: documents derive from the same upstream source and are not independent corroboration.
+Use Node's built-in `node:sqlite` for local durable storage. SQLite stores metadata, append-only audit revisions and consistency-review revisions; the filesystem stores SHA-256 content-addressed artifact bytes. JSON remains the portable interchange/export format.
 
-Unknown time or scope must remain unknown; do not silently assume equivalence.
+A local SQLite store is the first adapter, not a claim that every deployment must use SQLite. Multi-host deployments can provide another repository implementation without changing domain contracts.
 
-### 4. Execute Copilot workers in fresh sessions
+### 3. Verify relation assertions independently
 
-Provide a Copilot SDK adapter that creates one fresh session per work item, supplies only that item's frozen inputs and explicitly approved context, records model/runtime/input/output provenance, and closes the session after execution. It does not share sibling sessions or ambient conversation history.
+An extracted relation is a candidate assertion, not a fact. Relation-specific status and assessment records preserve evidence links, assessor, timestamp, limitations and credibility attribution. A relation verdict must reference passages linked directly to that relation.
+
+### 4. Separate candidate discovery from deterministic consistency checks
+
+Use model-assisted extraction and entity resolution to propose comparable assertions. Use deterministic code for exact normalization, grouping, date-range overlap, scope matching and numeric comparisons. Do not ask a model to invent conflict labels without retaining the compared source assertions.
+
+A consistency finding is a review item, not an automatic verdict. Distinguish contradiction, temporal difference, scope difference, independent corroboration and duplicated upstream sources. Unknown time or scope remains unknown; never silently assume equivalence.
+
+### 5. Execute Copilot workers in fresh sessions
+
+The Copilot worker adapter creates one fresh session per work item, supplies only that item's frozen inputs and explicitly approved context, records model/runtime/input/output provenance, and closes the session after execution. It does not share sibling sessions or ambient conversation history.
 
 The host remains responsible for input loading, permission policy, artifact persistence, prompt construction, retries and scheduling. Tool access is disabled unless a host explicitly supplies an allowlisted session configuration.
 
-### 5. Preserve every conflict and assessment revision
+### 6. Preserve every conflict and assessment revision
 
-Consistency findings, relation assessments and ledger revisions are append-only. A later review supersedes an earlier one by reference; it does not erase the earlier evidence or reviewer decision.
+Consistency findings, relation assessments and ledger revisions are append-only. A later review supersedes an earlier one by reference; it does not erase earlier evidence or reviewer decisions.
 
 ## Consequences
 
-- A completed audit can be reopened and reconstructed from a durable ledger revision and immutable source artifacts.
+- Consumers install, pin and upgrade one Fact Check package.
+- Domain, SQLite and Copilot implementations remain independently testable modules in one distributable.
+- A completed audit can be reconstructed from a durable ledger revision and immutable source artifacts.
 - Relation assertions receive explicit supported/partially supported/contradicted/unverifiable/outdated/misleading outcomes.
 - Cross-document checks identify candidate conflicts and corroboration without collapsing source history or confusing different time/scope definitions.
-- The domain package remains usable without SQLite or Copilot.
-- Local SQLite is appropriate for embedded/single-host usage. Multi-host concurrent writes require a different repository adapter, such as PostgreSQL, without changing domain contracts.
+- Node.js >=22.13 is required for the built-in SQLite adapter.
+- Local SQLite is appropriate for embedded/single-host usage. Multi-host concurrent writes require another repository implementation, such as PostgreSQL, without changing domain contracts.
 
 ## Non-goals
 

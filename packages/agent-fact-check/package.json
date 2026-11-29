@@ -1,7 +1,7 @@
 {
   "name": "@saga/agent-fact-check",
   "version": "0.1.0",
-  "description": "Provider-neutral claim, evidence and verification contracts with deterministic fact-checking helpers.",
+  "description": "Fact-check claims, evidence, relations, provenance, SQLite audit storage and isolated Copilot workers.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -9,6 +9,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./sqlite": {
+      "types": "./dist/storage/sqlite.d.ts",
+      "import": "./dist/storage/sqlite.js"
+    },
+    "./copilot-worker": {
+      "types": "./dist/workers/copilot.d.ts",
+      "import": "./dist/workers/copilot.js"
     }
   },
   "files": [
@@ -23,5 +31,8 @@
   },
   "engines": {
     "node": ">=22.13"
+  },
+  "dependencies": {
+    "@github/copilot-sdk": "^1.0.34"
   }
 }

@@ -1,15 +1,15 @@
 # Fact Check：评估、实体关系抽取与验证实施计划
 
-**状态：** Audit Ledger / Evaluation / Anthropic 风格图抽取已实现；SQLite Artifact + Ledger Repository、Copilot fresh-session Worker adapter、Relation Verification 和 Cross-document Consistency 第一阶段已提交，待 CI 验证及宿主编排集成。  
+**状态：** 单一 `@saga/agent-fact-check` package 已整合领域模型、SQLite Artifact/Ledger Repository、Copilot fresh-session Worker、Relation Verification 与 Cross-document Consistency；待 CI 验证及宿主编排集成。  
 **范围：** `@saga/agent-fact-check`、Fact Check Skill、Python 抽取工具、测试数据与验证脚本。
 
 ## 重要架构决策
 
 - [ADR 0017：采用 Anthropic Cookbook 的实体关系抽取流程](adr/0017-fact-check-entity-relation-extraction.md)。
 - [ADR 0018：来源溯源、可信度评级与隔离 Sub-agent](adr/0018-fact-check-provenance-credibility-and-workers.md)。
-- [ADR 0019：持久化、关系级核查与跨文档一致性](adr/0019-fact-check-persistence-relations-and-consistency.md)。
+- [ADR 0019：单一 Fact Check package、持久化、关系级核查与跨文档一致性](adr/0019-fact-check-persistence-relations-and-consistency.md)。
 - [可信度评级规则 v1.0](fact-check-credibility-rubric.md)。
-- 先采用 Python + Pydantic + NetworkX + JSON；不引入 SQLite/Neo4j。
+- 图抽取采用 Python + Pydantic + NetworkX + JSON；审计账本由同一 npm package 内的 SQLite adapter 持久化，不引入 Neo4j。
 - Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。
 
 ## 核心实现原则
@@ -107,7 +107,7 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] 通用 Sub-agent Work Plan：按 document chunk、Claim、Relation、Entity 分配独立任务；冻结输入及 hash，默认不暴露 sibling outputs，不共享可变 context。
 - [x] Worker execution provenance：worker、provider/model/prompt/skill/runtime、输入 hash、输出引用、时间和状态。
 - [x] Python 图节点 mention 和关系 edge 保存 document/chunk/content hash、Claim、source location/quote、extraction run、task、worker、model 与 prompt lineage；实体 surface form 通过代码匹配原文并保存 chunk-relative exact character spans。
-- [x] `@saga/agent-fact-check-worker-copilot`：每个 WorkItem 创建全新 Copilot Session，校验输入 Hash，保存模型/Prompt/Runtime 身份和输出 Artifact 引用，完成后关闭 Session。
+- [x] `@saga/agent-fact-check/src/workers/copilot.ts`：每个 WorkItem 创建全新 Copilot Session，校验输入 Hash，保存模型/Prompt/Runtime 身份和输出 Artifact 引用，完成后关闭 Session。
 - [ ] 宿主集成 Worker scheduler、失败重试、输入 Resolver、Prompt Builder、权限策略和 Reducer；将 WorkExecution 写回 Audit Ledger 并调用 SQLite Repository。
 - [ ] 增加不同 Agent/模型间的评级一致性、校准数据与人工复核流程。
 - [ ] 对关系冲突和 Entity over-merge 建立人工复核队列。
@@ -116,7 +116,7 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 
 ### P5 — 持久化扩展
 
-- [x] `@saga/agent-fact-check-store-sqlite`：Node `node:sqlite` 保存 Audit 元数据和 append-only revision；文件系统按 SHA-256 内容寻址保存不可变 Artifact。
+- [x] `@saga/agent-fact-check/src/storage/sqlite.ts`：Node `node:sqlite` 保存 Audit 元数据和 append-only revision；文件系统按 SHA-256 内容寻址保存不可变 Artifact。
 - [x] `saveAudit()` 先运行 `validateAuditLedger()`，再验证 Artifact 是否已持久化且 Hash / Role 一致。
 - [x] ConsistencyReviewRun 独立版本化保存，并 pin 到具体 Audit revision / Hash；拒绝源 revision 缺失或文档归属不匹配。
 - [ ] 增加 Artifact 恢复/备份、保留策略、损坏巡检和并发写入压力测试。
@@ -126,9 +126,9 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 ## 技术边界
 
 - Python：Pydantic、Anthropic SDK adapter、NetworkX、评估脚本和复杂文档解析适配。
-- TypeScript：现有 Fact Check 领域契约、Audit Ledger Validator、确定性检查、Evaluation Runner 和宿主集成接口。
+- TypeScript：单一 package 内包含 Fact Check 领域契约、Audit Ledger Validator、确定性检查、Evaluation Runner、SQLite 存储模块和 Copilot Worker 模块。
 - Provider：Claude 优先实现；其他 provider 适配同一结构化输出契约。
-- 存储：初始内存图 + JSON snapshots；持久化延后，不预先引入数据库。
+- 存储：NetworkX 图快照使用 JSON；Audit Ledger 使用同一 package 内的 SQLite + 文件系统 Artifact adapter；不引入图数据库。
 - 不引入完整本体、固定的庞大 predicate taxonomy、图数据库、独立向量数据库或强制多 Agent 编排。
 
 ## 非目标

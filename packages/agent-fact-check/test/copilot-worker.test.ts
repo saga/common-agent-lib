@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { CopilotFactCheckWorker } from '../src/index.js';
+import { CopilotFactCheckWorker } from '../src/workers/copilot.js';
 import type { CopilotFactCheckRuntimePort } from '../src/index.js';
 import type { CopilotClient } from '@github/copilot-sdk';
 type CopilotCreateSessionConfig = Parameters<CopilotClient['createSession']>[0];
-import type { FactCheckWorkItem, ImmutableInputRef } from '@saga/agent-fact-check';
+import type { FactCheckWorkItem, ImmutableInputRef } from '../src/workers.js';
 
 const hash = (value: string) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 const item = (id: string, input: ImmutableInputRef): FactCheckWorkItem => ({

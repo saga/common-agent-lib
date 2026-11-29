@@ -3,8 +3,8 @@ import test from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { SqliteFactCheckStore } from '../src/index.js';
-import { compareCrossDocumentAssertions, type ConsistencyReviewRun } from '@saga/agent-fact-check';
+import { SqliteFactCheckStore } from '../src/storage/sqlite.js';
+import { compareCrossDocumentAssertions, type ConsistencyReviewRun } from '../src/consistency.js';
 
 function temporaryStore() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'fact-check-store-'));

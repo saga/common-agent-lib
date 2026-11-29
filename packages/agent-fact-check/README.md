@@ -48,7 +48,7 @@ The optional `credibilityRatings` field records qualitative evidence strength fo
 
 ## Isolated worker contracts
 
-`createIsolatedWorkPlan()` creates per-chunk, per-Claim, per-relation or per-entity work items. Each has frozen input references and hashes; sibling outputs and mutable shared memory are disabled by default. `validateWorkExecutions()` checks execution coverage, input hashes and output provenance. The Copilot adapter is available as `@saga/agent-fact-check-worker-copilot` and creates a fresh Copilot Session for every work item. The host still owns scheduling, input resolution, prompt construction, permissions, retries, reduction and writing executions back to the ledger. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. A completed audit must reference an immutable original-document artifact whose hash matches the frozen snapshot; the host supplies storage and versioned artifact URIs. High-priority Claims can require a counter-evidence search.
+`createIsolatedWorkPlan()` creates per-chunk, per-Claim, per-relation or per-entity work items. Each has frozen input references and hashes; sibling outputs and mutable shared memory are disabled by default. `validateWorkExecutions()` checks execution coverage, input hashes and output provenance. The Copilot worker adapter is included in this package at `src/workers/copilot.ts` (also exported as `@saga/agent-fact-check/copilot-worker`) and creates a fresh Copilot Session for every work item. The host still owns scheduling, input resolution, prompt construction, permissions, retries, reduction and writing executions back to the ledger. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. A completed audit must reference an immutable original-document artifact whose hash matches the frozen snapshot; the host supplies storage and versioned artifact URIs. High-priority Claims can require a counter-evidence search.
 
 ```ts
 import { validateAuditLedger } from '@saga/agent-fact-check';
@@ -81,7 +81,7 @@ const coverage = summarizeEvidenceCoverage(claims, assessments, evidenceLinks);
 
 ## Responsibility boundary
 
-The host application owns document parsing (including tables, figures, footnotes and page mapping), OCR, Claim extraction, search providers, source-specific APIs, crawling, citation resolution, agent scheduling, retries, budgets, human review, UI and retention policy. `@saga/agent-fact-check-store-sqlite` provides a local SQLite + immutable filesystem Artifact adapter; use another Repository adapter for multi-host deployments.
+The host application owns document parsing (including tables, figures, footnotes and page mapping), OCR, Claim extraction, search providers, source-specific APIs, crawling, citation resolution, agent scheduling, retries, budgets, human review, UI and retention policy. The same package includes a local SQLite + immutable filesystem Artifact adapter in `src/storage/sqlite.ts` (also exported as `@saga/agent-fact-check/sqlite`); use another Repository implementation for multi-host deployments.
 
 This package owns stable domain contracts and pure deterministic helpers. It has no dependency on Copilot SDK, CodeBuddy SDK, LangChain, a search provider, database, embedding model or vector store.
 
@@ -109,3 +109,19 @@ npm test --workspace=@saga/agent-fact-check
 ## Reproducible real-world regression case
 
 The test suite includes the 29 November 2026 statement “上海市长落马是因为人工智能。” It is split into the office-holder and causal assertions, preserves the missing date/person ambiguity (including the distinct 2006 Chen Liangyu case), imports a candidate causal edge from the graph snapshot, keeps the AI-causation relation **unverifiable** rather than treating missing evidence as proof of falsity, records an insufficient credibility rating and assessor, and persists the complete audit plus immutable source artifacts through the SQLite adapter. The fixture is a regression case, not a live LLM execution; source retrieval and model orchestration remain host responsibilities.
+
+
+## One package, separate modules
+
+Install and depend on only **`@saga/agent-fact-check`**. The public API exports the domain contracts, validators, consistency checks, SQLite store and Copilot worker from one package. Internally, adapters remain in separate directories so domain logic does not become coupled to storage or runtime implementation details.
+
+~~~ts
+import {
+  validateAuditLedger,
+  compareCrossDocumentAssertions,
+  SqliteFactCheckStore,
+  CopilotFactCheckWorker,
+} from '@saga/agent-fact-check';
+~~~
+
+The package requires Node.js >=22.13 for the built-in `node:sqlite` module. The Copilot worker uses Copilot SDK types and accepts the host runtime port; session policy, permissions, scheduling, retries and artifact persistence remain host responsibilities. The subpath exports `@saga/agent-fact-check/sqlite` and `@saga/agent-fact-check/copilot-worker` are available when a consumer prefers explicit module imports.
