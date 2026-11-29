@@ -1,0 +1,20 @@
+{
+  "apollo_sample": {
+    "entities": [
+      {"name": "NASA", "type": "ORGANIZATION"},
+      {"name": "Apollo 11", "type": "EVENT"}
+    ],
+    "relations": [
+      {"source": "NASA", "predicate": "operated", "target": "Apollo 11"}
+    ]
+  },
+  "acquisition_direction_sample": {
+    "entities": [
+      {"name": "Northstar Group", "type": "ORGANIZATION"},
+      {"name": "Pioneer Systems", "type": "ORGANIZATION"}
+    ],
+    "relations": [
+      {"source": "Northstar Group", "predicate": "acquired", "target": "Pioneer Systems"}
+    ]
+  }
+}
