@@ -27,7 +27,7 @@
 
 CodeBuddy / WorkBuddy SDK 的 option 是否生效取决于具体 API surface，而不只是字段名称。跨版本兼容性探针、`query()` 与 V2 Session 的已知差异、上下文窗口配置与会话池边界记录在 [CodeBuddy SDK Compatibility Notes](docs/codebuddy-sdk-compatibility.md)；后续升级应按文档的声明、编译和实际传输三层证据复核。
 
-Fact-checking Agent 的需求分析、领域模型、核查 Pipeline、边界与分阶段计划见 [Fact-checking Agent 设计分析](docs/fact-check-agent-design.md)。
+Fact-checking Agent 的需求分析、领域模型、核查 Pipeline、边界与分阶段计划见 [Fact-checking Agent 设计分析](docs/fact-check-agent-design.md)。 实施进度、Ledger Validator 和 Evaluation Dataset 计划见 [Fact Check 实施计划](docs/fact-check-implementation-plan.md)。
 
 可复用的 Agent 执行流程见 [Fact Check Skill](skills/fact-check/SKILL.md)，按需加载[审计账本与完整性协议](skills/fact-check/references/audit-ledger-and-completeness.md)、金融、学术和技术报告核查参考资料。
 
