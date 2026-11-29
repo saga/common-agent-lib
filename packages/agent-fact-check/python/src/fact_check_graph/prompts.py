@@ -26,3 +26,16 @@ Entities that are genuinely distinct get their own single-element cluster.
 Use the descriptions to avoid merging entities that merely share a name.
 The canonical name should be the most complete, unambiguous form.
 """
+
+SUMMARIZE_PROMPT = """Generate a knowledge-graph profile for this entity.
+
+Entity: {name} ({entity_type})
+
+Source excerpts mentioning this entity:
+{excerpts}
+
+Known relations in the graph:
+{relations}
+
+Write a 2-3 paragraph factual summary synthesized from the excerpts, resolving any contradictions by preferring the most specific claim. Include 3-5 atomic key facts, each traceable to the supplied source documents. For the time range, use YYYY or YYYY-MM format, or "unknown"/"ongoing" where appropriate. Do not invent facts not supported by the excerpts.
+"""
