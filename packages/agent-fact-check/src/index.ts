@@ -225,3 +225,5 @@ function assertFiniteNonNegative(value: number, name: string): void {
   assertFinite(value, name);
   if (value < 0) throw new RangeError(name + ' must not be negative.');
 }
+
+export * from './audit.js';
