@@ -29,6 +29,8 @@ CodeBuddy / WorkBuddy SDK 的 option 是否生效取决于具体 API surface，�
 
 Fact-checking Agent 的需求分析、领域模型、核查 Pipeline、边界与分阶段计划见 [Fact-checking Agent 设计分析](docs/fact-check-agent-design.md)。
 
+可复用的 Agent 执行流程见 [Fact Check Skill](skills/fact-check/SKILL.md)，按需加载金融、学术和技术报告核查参考资料。
+
 ## 完整独立功能（whole/）
 
 | 目录 | 功能 | 独立边界 |
