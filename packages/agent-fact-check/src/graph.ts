@@ -16,6 +16,7 @@ export interface SerializedGraphEdge {
   unit?: string;
   valid_from?: string;
   valid_to?: string;
+  period?: string;
   scope?: string;
   source_document: string;
   chunk_id: string;
@@ -74,6 +75,7 @@ export function relationAssertionsFromGraph(
       ...(edge.unit ? { unit: edge.unit } : {}),
       ...(edge.valid_from ? { validFrom: edge.valid_from } : {}),
       ...(edge.valid_to ? { validTo: edge.valid_to } : {}),
+      ...(edge.period ? { period: edge.period } : {}),
       ...(edge.scope ? { scope: edge.scope } : {}),
       sourceDocumentId: edge.source_document,
       chunkId: edge.chunk_id,
