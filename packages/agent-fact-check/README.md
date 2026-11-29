@@ -13,7 +13,7 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 - Calculate common financial/statistical values with explicit tolerances.
 - Track source dependencies so copied reports are not counted as independent evidence.
 
-## Fact-check Skill
+## Entity and relation extraction\n\nThe Python subpackage in [`python/`](python/README.md) follows Anthropic's Knowledge Graph Cookbook using Pydantic structured output, Claude `messages.parse()` adapter, post-extraction entity resolution, NetworkX `MultiDiGraph`, JSON snapshots and a gold-set evaluator. Claude is optional; other providers can implement the same adapter contract. Extracted edges are candidate assertions, not verified facts. The Python package is installed independently from `python/` with `pip install -e '.[dev,claude]'`. The architectural decision is recorded in [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md).\n\n## Fact-check Skill
 
 The reusable agent workflow is maintained at [skills/fact-check/SKILL.md](../../skills/fact-check/SKILL.md). It follows the portable Agent Skills structure used by OpenAI and Anthropic, with domain references loaded only when relevant:
 
