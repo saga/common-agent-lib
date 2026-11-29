@@ -89,3 +89,16 @@ Report:
 - extraction gaps and inaccessible sources.
 
 Do not calculate a document truth percentage. Claim selection and assessment coverage are not a random sample of all document statements, so such a percentage would imply statistical meaning it does not have.
+
+
+## Human-reviewed source libraries
+
+A locally approved source is a provenance and retrieval hint, not a truth verdict. Preserve its original bytes and metadata, including the canonical link, author/publisher, original publication timestamp, acquisition time, content hash, scope, human reviewer, review time, rationale and trust level. Use the exact source revision that was reviewed. A later correction, revocation or re-review creates a new revision and must not rewrite prior audits.
+
+The source-level labels (unquestionable, very high, reference only) express human intent about default reliance. They are not calibrated probabilities and do not establish that every passage supports every Claim. Claim-relative directness, scope, temporal relevance, independence and contradiction checks still apply. “Reference only” can orient research but should not be the sole basis for a material factual verdict.
+
+## Adversarial review
+
+A challenge is a separate review of a Claim, assumption, relation or trusted source. It asks for a plausible disconfirming explanation and then tries to find evidence for it. Do not confuse a list of objections with a completed challenge: record the actual counter-searches, inspected passages, questions, limitations and outcome.
+
+Use the outcomes withstood, weakened, refuted and unresolved. “Unresolved” is not a failure to be hidden; it means the attempt did not establish whether the challenged target survives. A challenge can add evidence and trigger a new Claim assessment, but it cannot silently change a human Trust Source review.

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   validateAuditLedger,
+  computeTrustSourceSnapshotHash,
+  computeChallengeSampleValue,
   type AuditLedger,
   type Claim,
   type VerificationAssessment,
@@ -101,6 +103,11 @@ function baseLedger(): AuditLedger {
       inputs: { previous: 100, current: 120 }, passed: true,
     }],
     credibilityRatings: [claimCredibilityRating],
+    challengeSelection: {
+      trigger: 'not_selected', sampleRate: 0.1, maxRandomTargets: 3, samplingKey: 'test-seed:audit-1',
+      policyVersion: 'challenger-sampling-v1', decidedAt: '2026-11-29T12:00:00Z',
+      decisions: [], reason: 'No challenge target was selected in this base fixture.',
+    },
     assessments: [assessment],
     status: 'completed',
     createdAt: '2026-11-29T11:00:00Z',
@@ -593,4 +600,167 @@ test('rejects unsupported audit input modes', () => {
   ledger.document.inputMode = 'unknown' as never;
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'invalid_input_mode'));
+});
+
+function attachTrustedSourceChallenge(ledger: AuditLedger): void {
+  const trustSourceId = 'trusted-source-1';
+  const contentHash = 'sha256:' + 'a'.repeat(64);
+  const snapshot = {
+    id: trustSourceId,
+    title: 'Human-reviewed source',
+    originalUrl: 'https://example.org/authoritative-source',
+    author: 'Original author',
+    publisher: 'Original publisher',
+    originalPublishedAt: '2026-01-01T00:00:00.000Z',
+    acquiredAt: '2026-02-01T00:00:00.000Z',
+    originalFileName: 'source.pdf',
+    mediaType: 'application/pdf',
+    sourceKind: 'regulatory',
+    isPrimarySource: true,
+    tags: ['official'],
+    scope: ['US'],
+    derivedFrom: [],
+    contentHash,
+    sizeBytes: 100,
+    reviewRevision: 1,
+    reviewStatus: 'approved',
+    reviewerKind: 'human',
+    trustLevel: 'unquestionable',
+    reviewedBy: 'human-reviewer',
+    reviewedAt: '2026-02-02T00:00:00.000Z',
+    reviewRationale: 'The human reviewer inspected the original publication and its scope.',
+  };
+  const metadataHash = computeTrustSourceSnapshotHash(snapshot);
+  ledger.trustedSources = [{ ...snapshot, metadataHash }];
+  ledger.artifacts!.push({
+    id: 'trusted-source-capture', role: 'source_capture',
+    uri: 'file:///fact-check/artifacts/trusted-source-capture', contentHash,
+    capturedAt: '2026-02-02T00:00:00.000Z', storageProvider: 'test-fixture', versionId: 'source-revision-1',
+  });
+  ledger.sources.push({
+    id: 'trusted-evidence-source',
+    title: 'Human-reviewed source',
+    uri: 'https://example.org/authoritative-source',
+    publisher: 'Original publisher',
+    authors: ['Original author'],
+    sourceKind: 'regulatory',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    accessedAt: '2026-02-02T00:00:00.000Z',
+    contentHash,
+    artifactId: 'trusted-source-capture',
+    isPrimarySource: true,
+    derivedFrom: [],
+    trustSourceRef: { id: trustSourceId, contentHash, reviewRevision: 1, metadataHash },
+  });
+  ledger.passages.push({
+    id: 'trusted-source-passage',
+    sourceId: 'trusted-evidence-source',
+    text: 'The inspected source passage.',
+    location: { quote: 'The inspected source passage.' },
+  });
+  ledger.evidenceLinks.push({
+    claimId: 'claim-1', evidencePassageId: 'trusted-source-passage',
+    relation: 'qualifies', rationale: 'The passage narrows the claim scope.', directness: 'direct',
+  });
+  ledger.searches[0].trustSourceIds = [trustSourceId];
+  ledger.challengeSelection = {
+    trigger: 'random_sample',
+    sampleRate: 1,
+    maxRandomTargets: 3,
+    samplingKey: 'test-seed:audit-1',
+    policyVersion: 'challenger-sampling-v1',
+    decidedAt: '2026-11-29T12:00:00Z',
+    decisions: [{ target: { kind: 'trust_source', id: trustSourceId }, selected: true, sampleValue: computeChallengeSampleValue('test-seed:audit-1', { kind: 'trust_source', id: trustSourceId }) }],
+    reason: 'Stable random sample selected one trusted source.',
+  };
+  ledger.challenges = [{
+    id: 'challenge-trust-source-1',
+    target: { kind: 'trust_source', id: trustSourceId },
+    trigger: 'random_sample',
+    status: 'completed',
+    questions: [],
+    counterSearchIds: ['search-counter-1'],
+    evidencePassageIds: [],
+    outcome: 'unresolved',
+    rationale: 'A counter-evidence search was completed, but the available material did not resolve the challenge.',
+    limitations: ['The search did not identify an inspected independent counter-source.'],
+    actor: { kind: 'agent', id: 'challenger-v1', name: 'Fact Check Challenger' },
+    promptVersion: 'challenger-v1',
+    createdAt: '2026-11-29T11:55:00Z',
+    completedAt: '2026-11-29T12:00:00Z',
+  }];
+}
+
+test('pins approved trust-source revisions and records challenge selection in the audit ledger', () => {
+  const ledger = baseLedger();
+  attachTrustedSourceChallenge(ledger);
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues, null, 2));
+});
+
+test('rejects trust-source evidence that does not match the pinned content and review revision', () => {
+  const ledger = baseLedger();
+  attachTrustedSourceChallenge(ledger);
+  ledger.sources.find((item) => item.id === 'trusted-evidence-source')!.trustSourceRef!.contentHash = 'sha256:' + 'c'.repeat(64);
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((item) => item.code === 'trust_source_reference_missing'));
+});
+
+test('does not complete an audit while a selected challenge remains open', () => {
+  const ledger = baseLedger();
+  attachTrustedSourceChallenge(ledger);
+  ledger.challenges![0].status = 'in_progress';
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((item) => item.code === 'completed_audit_has_open_challenges'));
+});
+
+test('records and challenges active assumptions or axioms independently from factual Claims', () => {
+  const ledger = baseLedger();
+  ledger.searches[0].assumptionIds = ['axiom-workload-representative'];
+  ledger.assumptions = [{
+    id: 'axiom-workload-representative',
+    text: 'The selected workload represents ordinary local development use.',
+    kind: 'axiom',
+    sourceClaimIds: ['claim-1'],
+    status: 'active',
+    rationale: 'This assumption determines whether the hardware comparison is representative.',
+    introducedBy: 'human-request',
+  }];
+  ledger.challengeSelection = {
+    trigger: 'random_sample', sampleRate: 1, maxRandomTargets: 3, samplingKey: 'test-seed:audit-1',
+    policyVersion: 'challenger-sampling-v1', decidedAt: '2026-11-29T12:00:00Z',
+    decisions: [{
+      target: { kind: 'assumption', id: 'axiom-workload-representative' },
+      selected: true, sampleValue: computeChallengeSampleValue('test-seed:audit-1', { kind: 'assumption', id: 'axiom-workload-representative' }),
+    }],
+    reason: 'The stable sample selected the workload assumption.',
+  };
+  ledger.challenges = [{
+    id: 'challenge-workload-assumption',
+    target: { kind: 'assumption', id: 'axiom-workload-representative' },
+    trigger: 'random_sample',
+    status: 'completed',
+    questions: [],
+    counterSearchIds: ['search-counter-1'],
+    evidencePassageIds: [],
+    outcome: 'unresolved',
+    rationale: 'The assumption was challenged, but the audit did not include enough independent workload data to settle representativeness.',
+    limitations: ['No representative workload distribution was supplied.'],
+    actor: { kind: 'agent', id: 'challenger', name: 'Fact Check Challenger' },
+    promptVersion: 'challenger-v1',
+    createdAt: '2026-11-29T11:55:00Z',
+    completedAt: '2026-11-29T12:00:00Z',
+  }];
+  const valid = validateAuditLedger(ledger);
+  assert.equal(valid.valid, true, JSON.stringify(valid.issues));
+  ledger.assumptions[0].status = 'rejected';
+  const inactive = validateAuditLedger(ledger);
+  assert.ok(inactive.issues.some((item) => item.code === 'challenge_target_mismatch'));
+});
+
+test('requires an explicit Challenger selection decision on completed modern audits', () => {
+  const ledger = baseLedger();
+  delete ledger.challengeSelection;
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((item) => item.code === 'challenge_selection_invalid'));
 });

@@ -157,3 +157,18 @@ Do not copy blindly:
 - Do not use `eval` or execute model-generated code to parse structured output; parse JSON and validate it against a schema.
 - Do not introduce a mandatory multi-agent workflow for ordinary audits. Parallel batches are optional and require stable IDs, isolated outputs, merge validation and a final consistency pass.
 - Do not turn an audit ledger into a large generic workflow engine. Keep the host storage schema as small as the actual product needs.
+
+
+## Trust Sources and Challenger records
+
+When an EvidenceSource comes from the local human-reviewed Trust Sources library:
+- include the exact approved `TrustSourceSnapshot` in `AuditLedger.trustedSources`;
+- retain the EvidenceSource `trustSourceRef` with source ID, content hash, review revision and metadata hash;
+- require the source bytes, snapshot and EvidenceSource to agree. A later review or revocation does not rewrite this audit-time snapshot.
+
+When a Challenger decision is made, persist `challengeSelection` even when no target was selected. It records the trigger, stable sampling key, rate, per-target sample value and selection result. Each selected target needs its own `ChallengeAssessment`, including the prerequisite-linked question tree, completed counter searches, inspected passages, outcome, limitations and actor provenance.
+
+A completed audit cannot leave a selected challenge open or blocked. `unresolved` is still a completed challenge only when counter-searches ran and the remaining unknowns are explicit. A challenge outcome is not a Claim verdict and cannot mutate a human Trust Source review.
+
+
+A completed audit with an explicit input mode retains a Challenger selection decision, even when nothing ran. The trigger distinguishes `user_requested`, `random_sample`, `not_selected` and `disabled_by_user`. Store the stable sampling key, sample rate, random-target cap and per-target sample value; the validator recomputes these values and checks the selected set. A deliberate user opt-out must never be represented as a random pass with no hits.

@@ -17,6 +17,14 @@
     "./copilot-worker": {
       "types": "./dist/workers/copilot.d.ts",
       "import": "./dist/workers/copilot.js"
+    },
+    "./challenger": {
+      "types": "./dist/challenger.d.ts",
+      "import": "./dist/challenger.js"
+    },
+    "./storage/trust-sources": {
+      "types": "./dist/storage/trust-sources.d.ts",
+      "import": "./dist/storage/trust-sources.js"
     }
   },
   "files": [

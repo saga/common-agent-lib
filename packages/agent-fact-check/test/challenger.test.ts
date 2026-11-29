@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  challengeQuestionFrontier,
+  collectChallengeCandidates,
+  isChallengeRequested,
+  selectChallengeTargets,
+  validateChallengeQuestionTree,
+  type ChallengeQuestion,
+} from '../src/index.js';
+
+const targets = [
+  { kind: 'trust_source' as const, id: 'trusted-spec', label: 'Vendor specification' },
+  { kind: 'claim' as const, id: 'claim-1', label: 'The product is always safe' },
+  { kind: 'assumption' as const, id: 'assumption-1', label: 'The workload is representative' },
+];
+
+test('explicit challenge prompts activate all supplied targets even when random sampling is disabled', () => {
+  const result = selectChallengeTargets({
+    auditId: 'audit-explicit',
+    prompt: '请挑战这些 trust sources 和关键假设，尝试找反证。',
+    targets,
+    sampleRate: 0,
+  });
+  assert.equal(isChallengeRequested('please stress-test and falsify this claim'), true);
+  assert.equal(result.trigger, 'user_requested');
+  assert.equal(result.decisions.every((item) => item.selected), true);
+});
+
+test('explicit opt-out overrides challenge keywords', () => {
+  assert.equal(isChallengeRequested('不要挑战这个结论，先按普通核查流程走。'), false);
+  assert.equal(isChallengeRequested('skip the challenger for this run'), false);
+  assert.equal(isChallengeRequested("don't run the challenger"), false);
+  assert.equal(isChallengeRequested('do not challenge this claim'), false);
+  const disabled = selectChallengeTargets({ auditId: 'audit-disabled', prompt: '不要挑战这次核查', targets, sampleRate: 1 });
+  assert.equal(disabled.trigger, 'disabled_by_user');
+  assert.equal(disabled.decisions.every((x) => !x.selected), true);
+  const disabledEnglish = selectChallengeTargets({ auditId: 'audit-disabled-en', prompt: 'do not challenge this claim', targets, sampleRate: 1 });
+  assert.equal(disabledEnglish.trigger, 'disabled_by_user');
+  assert.equal(disabledEnglish.decisions.every((x) => !x.selected), true);
+});
+
+test('random sampling is stable, configurable and capped', () => {
+  const input = {
+    auditId: 'audit-random-1',
+    targets,
+    sampleRate: 1,
+    maxRandomTargets: 2,
+    seed: 'test-seed',
+    decidedAt: '2026-11-29T12:00:00Z',
+  };
+  const first = selectChallengeTargets(input);
+  const second = selectChallengeTargets(input);
+  assert.equal(first.trigger, 'random_sample');
+  assert.deepEqual(first.decisions, second.decisions);
+  assert.equal(first.decisions.filter((item) => item.selected).length, 2);
+  assert.equal(selectChallengeTargets({ ...input, sampleRate: 0 }).trigger, 'not_selected');
+});
+
+test('challenge question frontier contains only currently answerable questions', () => {
+  const questions: ChallengeQuestion[] = [{
+    id: 'q1', kind: 'fact', text: 'Does the original source still say this?', prerequisiteIds: [],
+    status: 'open',
+  }, {
+    id: 'q2', kind: 'assumption', text: 'Does the conclusion depend on this scope assumption?',
+    prerequisiteIds: ['q1'], status: 'open',
+  }, {
+    id: 'q3', kind: 'decision', text: 'Should this assumption be retained?',
+    prerequisiteIds: ['q2'], recommendedAnswer: 'Retain only for the stated scope.', status: 'open',
+  }];
+  assert.deepEqual(challengeQuestionFrontier(questions).map((question) => question.id), ['q1']);
+
+  questions[0] = {
+    ...questions[0], status: 'researched', answer: 'The original document still contains the clause.',
+    answeredAt: '2026-11-29T12:00:00Z',
+  };
+  assert.deepEqual(challengeQuestionFrontier(questions).map((question) => question.id), ['q2']);
+
+  questions[1] = {
+    ...questions[1], status: 'answered', answer: 'Yes, only for US customers.',
+    answeredBy: 'human-reviewer', answeredAt: '2026-11-29T12:01:00Z',
+  };
+  assert.deepEqual(challengeQuestionFrontier(questions).map((question) => question.id), ['q3']);
+});
+
+test('rejects cyclic challenge decision trees and incomplete human answers', () => {
+  const cyclic: ChallengeQuestion[] = [
+    { id: 'q1', kind: 'fact', text: 'Question one', prerequisiteIds: ['q2'], status: 'open' },
+    { id: 'q2', kind: 'decision', text: 'Question two', prerequisiteIds: ['q1'], status: 'open' },
+  ];
+  assert.ok(validateChallengeQuestionTree(cyclic).some((issue) => issue.startsWith('question_dependency_cycle')));
+  const unanswered: ChallengeQuestion[] = [{
+    id: 'q1', kind: 'decision', text: 'Choose an option', prerequisiteIds: [],
+    status: 'answered', answer: 'yes',
+  }];
+  assert.ok(validateChallengeQuestionTree(unanswered).includes('answered_question_missing_response:q1'));
+});
+
+test('derives challenge targets only from material claims, active assumptions, causal relations and used trust sources', () => {
+  const claim = (id: string, text: string, kind: 'technical' | 'causal' = 'technical', priority: 'normal' | 'high' = 'normal') => ({
+    id,
+    document: { documentId: 'doc-1', title: 'Test' },
+    text,
+    kind,
+    priority,
+    checkability: 'high' as const,
+    location: { quote: text },
+    entities: [],
+    citationMarkers: [],
+  });
+  const trustSnapshot = {
+    id: 'trusted-regulation', title: 'Reviewed regulation', contentHash: 'sha256:' + 'a'.repeat(64),
+    metadataHash: 'sha256:' + 'b'.repeat(64), sizeBytes: 100, originalFileName: 'regulation.pdf',
+    mediaType: 'application/pdf', sourceKind: 'regulatory' as const, isPrimarySource: true,
+    acquiredAt: '2026-01-01T00:00:00.000Z', tags: [], scope: [], derivedFrom: [],
+    reviewRevision: 1, reviewStatus: 'approved' as const, reviewerKind: 'human' as const,
+    trustLevel: 'unquestionable' as const, reviewedBy: 'human', reviewedAt: '2026-01-02T00:00:00.000Z',
+    reviewRationale: 'Reviewed.',
+  };
+  const candidates = collectChallengeCandidates({
+    claims: [
+      claim('claim-certainty', 'This configuration is absolutely guaranteed to work.'),
+      claim('claim-causal', 'Configuration A causes the improvement.', 'causal'),
+      claim('claim-low', 'The page contains a heading.'),
+      claim('claim-expert', 'An expert says the system cannot fail.'),
+    ],
+    relationAssertions: [{
+      id: 'relation-cause', subject: 'A', predicate: 'causes', object: 'B',
+      sourceDocumentId: 'doc-1', chunkId: 'block-1', claimIds: ['claim-causal'], sourceQuote: 'Configuration A causes the improvement.',
+    }],
+    assumptions: [{
+      id: 'axiom-1', text: 'Assume the workload is representative.', kind: 'axiom',
+      sourceClaimIds: ['claim-causal'], status: 'active',
+    }, {
+      id: 'axiom-rejected', text: 'An obsolete assumption.', kind: 'axiom',
+      sourceClaimIds: [], status: 'rejected',
+    }],
+    trustedSources: [trustSnapshot],
+    sources: [{
+      id: 'trusted-source-record', title: 'Reviewed regulation', uri: 'trust-source://trusted-regulation',
+      sourceKind: 'regulatory', isPrimarySource: true, accessedAt: '2026-01-03T00:00:00.000Z',
+      derivedFrom: [], contentHash: trustSnapshot.contentHash,
+      trustSourceRef: { id: trustSnapshot.id, contentHash: trustSnapshot.contentHash, reviewRevision: 1, metadataHash: trustSnapshot.metadataHash },
+    }],
+    passages: [{ id: 'passage-trusted', sourceId: 'trusted-source-record', text: 'Relevant regulation.' }],
+    evidenceLinks: [{
+      claimId: 'claim-certainty', evidencePassageId: 'passage-trusted',
+      relation: 'qualifies', rationale: 'Scope qualification.', directness: 'direct',
+    }],
+  });
+  const keys = candidates.map((target) => target.kind + ':' + target.id);
+  assert.ok(keys.includes('claim:claim-certainty'));
+  assert.ok(keys.includes('claim:claim-causal'));
+  assert.ok(keys.includes('claim:claim-expert'));
+  assert.ok(keys.includes('relation_assertion:relation-cause'));
+  assert.ok(keys.includes('assumption:axiom-1'));
+  assert.ok(keys.includes('trust_source:trusted-regulation'));
+  assert.equal(keys.includes('claim:claim-low'), false);
+  assert.equal(keys.includes('assumption:axiom-rejected'), false);
+});

@@ -231,6 +231,16 @@ export function createShanghaiAiClaimCase(input: {
       limitations: ['The public investigation notice does not disclose detailed allegations or causal facts.'],
       checkedAt: capturedAt, mode: 'current', confidence: 'high', actor,
     }],
+    challengeSelection: {
+      trigger: 'not_selected',
+      sampleRate: 0.1,
+      maxRandomTargets: 3,
+      samplingKey: 'fact-check-challenger-v1:case-shanghai-ai-mayor-2026-11-29',
+      policyVersion: 'challenger-sampling-v1',
+      decidedAt: capturedAt,
+      decisions: [],
+      reason: 'No challenge target was selected for this regression fixture.',
+    },
     status: 'completed', createdAt: capturedAt, completedAt: capturedAt,
   };
   return { ledger, originalBytes, graphBytes };

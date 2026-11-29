@@ -1,5 +1,9 @@
+import { computeTrustSourceSnapshotHash } from './trust-sources.js';
 import { validateWorkExecutions } from './workers.js';
 import type { FactCheckWorkExecution, FactCheckWorkPlan } from './workers.js';
+import { computeChallengeSampleValue, validateChallengeQuestionTree } from './challenger.js';
+import type { ChallengeAssessment, ChallengerSelection } from './challenger.js';
+import type { TrustSourceSnapshot } from './trust-sources.js';
 import type {
   Claim, ClaimEvidenceLink, EvidencePassage, EvidenceSource, EvidenceRelation,
   NumericCheck, VerificationAssessment, CredibilityRating, EntityIdentityAssessment,
@@ -73,6 +77,8 @@ export interface AuditSearchRecord {
   searchedAt: string;
   status: 'completed' | 'failed' | 'skipped';
   relationIds?: string[];
+  trustSourceIds?: string[];
+  assumptionIds?: string[];
   resultNote?: string;
 }
 export interface CitationAuditRecord {
@@ -149,6 +155,16 @@ export interface RelationEvidenceLink {
   directness: 'direct' | 'indirect';
 }
 
+export interface AuditAssumption {
+  id: string;
+  text: string;
+  kind: 'axiom' | 'scope' | 'causal' | 'operational' | 'expert_judgment' | 'other';
+  sourceClaimIds: string[];
+  status: 'active' | 'rejected' | 'superseded';
+  rationale?: string;
+  introducedBy?: string;
+}
+
 export interface AuditLedger {
   schemaVersion: 1;
   auditId: string;
@@ -170,6 +186,11 @@ export interface AuditLedger {
   relationAssessments?: RelationVerificationAssessment[];
   credibilityRatings?: CredibilityRating[];
   entityIdentityAssessments?: EntityIdentityAssessment[];
+  /** Exact approved trust-source metadata revisions used as evidence in this audit. */
+  trustedSources?: TrustSourceSnapshot[];
+  assumptions?: AuditAssumption[];
+  challengeSelection?: ChallengerSelection;
+  challenges?: ChallengeAssessment[];
   artifacts?: AuditArtifactReference[];
   workPlan?: FactCheckWorkPlan;
   workExecutions?: FactCheckWorkExecution[];
@@ -182,7 +203,10 @@ export interface AuditLedger {
 export type AuditIssueCode =
   | 'duplicate_id' | 'missing_document_hash' | 'missing_block_coverage'
   | 'claim_block_mismatch' | 'unknown_claim' | 'unknown_block'
-  | 'invalid_input_mode'
+  | 'invalid_input_mode' | 'trust_source_snapshot_invalid' | 'trust_source_reference_missing'
+  | 'challenge_selection_invalid' | 'challenge_target_mismatch' | 'challenge_missing_assessment'
+  | 'challenge_assessment_invalid' | 'challenge_search_missing' | 'challenge_evidence_missing'
+  | 'completed_audit_has_open_challenges' | 'assumption_invalid'
   | 'missing_exclusion_reason' | 'unreadable_without_warning'
   | 'missing_claim_record' | 'duplicate_claim_record' | 'completed_without_assessment'
   | 'invalid_no_evidence_verdict' | 'missing_counter_search' | 'unknown_search_claim'
@@ -267,6 +291,8 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.relationAssessments ?? [], 'relationAssessments');
   unique(ledger.credibilityRatings ?? [], 'credibilityRatings');
   unique(ledger.entityIdentityAssessments ?? [], 'entityIdentityAssessments');
+  unique(ledger.assumptions ?? [], 'assumptions');
+  unique(ledger.challenges ?? [], 'challenges');
 
   const artifactById = new Map((ledger.artifacts ?? []).map((x) => [x.id, x]));
   if (ledger.document.artifactId) {
@@ -280,7 +306,27 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   for (const block of ledger.blocks) {
     if (block.artifactId && !artifactById.has(block.artifactId)) issue('unknown_artifact', 'Document block refers to an unknown stored artifact.', block.id, 'blocks.artifactId');
   }
+  for (const snapshot of ledger.trustedSources ?? []) {
+    const validLevel = ['unquestionable', 'very_high', 'reference'].includes(snapshot.trustLevel);
+    if (snapshot.reviewStatus !== 'approved' || snapshot.reviewerKind !== 'human' || !validLevel || !snapshot.reviewedBy.trim()
+      || !Number.isSafeInteger(snapshot.reviewRevision) || snapshot.reviewRevision < 1
+      || !/^sha256:[a-f0-9]{64}$/.test(snapshot.contentHash)
+      || !/^sha256:[a-f0-9]{64}$/.test(snapshot.metadataHash)
+      || snapshot.metadataHash !== computeTrustSourceSnapshotHash(snapshot)) {
+      issue('trust_source_snapshot_invalid', 'Trust source snapshot must pin approved human review, a valid trust level, revision and hashes.', snapshot.id, 'trustedSources');
+    }
+  }
   for (const source of ledger.sources) {
+    if (source.trustSourceRef) {
+      const snapshot = trustedSourceByRevision.get(source.trustSourceRef.id + ':' + source.trustSourceRef.reviewRevision);
+      const capture = source.artifactId ? artifactById.get(source.artifactId) : undefined;
+      if (!snapshot || snapshot.contentHash !== source.trustSourceRef.contentHash
+        || snapshot.metadataHash !== source.trustSourceRef.metadataHash
+        || source.contentHash !== source.trustSourceRef.contentHash
+        || !capture || capture.role !== 'source_capture' || capture.contentHash !== source.trustSourceRef.contentHash) {
+        issue('trust_source_reference_missing', 'Evidence source must match an approved, immutable trust-source snapshot.', source.id, 'sources.trustSourceRef');
+      }
+    }
     if (source.artifactId) {
       const artifact = artifactById.get(source.artifactId);
       if (!artifact) issue('unknown_artifact', 'Evidence source refers to an unknown stored artifact.', source.id, 'sources.artifactId');
@@ -291,7 +337,20 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   const claimIds = new Set(ledger.claims.map((x) => x.id));
   const blockIds = new Set(ledger.blocks.map((x) => x.id));
   const sourceById = new Map(ledger.sources.map((x) => [x.id, x]));
+  const trustedSourceByRevision = new Map((ledger.trustedSources ?? []).map((x) => [x.id + ':' + x.reviewRevision, x]));
   const passageById = new Map(ledger.passages.map((x) => [x.id, x]));
+
+  for (const assumption of ledger.assumptions ?? []) {
+    if (!assumption.id.trim() || !assumption.text.trim()
+      || !['axiom', 'scope', 'causal', 'operational', 'expert_judgment', 'other'].includes(assumption.kind)
+      || !['active', 'rejected', 'superseded'].includes(assumption.status)) {
+      issue('assumption_invalid', 'Assumption requires an ID, text, valid kind and status.', assumption.id, 'assumptions');
+    }
+    for (const claimId of assumption.sourceClaimIds) {
+      if (!claimIds.has(claimId)) issue('assumption_invalid', 'Assumption source reference must resolve to a Claim.', assumption.id, 'assumptions.sourceClaimIds');
+    }
+  }
+
   const recordByClaim = new Map<string, ClaimAuditRecord>();
   const assessmentByClaim = new Map<string, VerificationAssessment>();
   for (const assessment of ledger.assessments) {
@@ -677,6 +736,158 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         issue('numeric_check_result_mismatch', 'Numeric pass/fail flag does not match the recorded values and tolerances.', check.id, 'numericChecks.passed');
       }
     }
+  }
+
+
+  const challengeTargetKey = (target: { kind: string; id: string }) => target.kind + ':' + target.id;
+  const selection = ledger.challengeSelection;
+  const challenges = ledger.challenges ?? [];
+  if (selection) {
+    if (!Number.isFinite(selection.sampleRate) || selection.sampleRate < 0 || selection.sampleRate > 1
+      || !Number.isSafeInteger(selection.maxRandomTargets) || selection.maxRandomTargets < 1
+      || !selection.samplingKey.trim() || !selection.decidedAt.trim() || !selection.reason.trim()) {
+      issue('challenge_selection_invalid', 'Challenger selection requires a valid sampling rate, stable key, timestamp and reason.', ledger.auditId, 'challengeSelection');
+    }
+    const selectedTargets = new Set<string>();
+    const seenDecisionTargets = new Set<string>();
+    for (const decision of selection.decisions) {
+      const key = challengeTargetKey(decision.target);
+      if (seenDecisionTargets.has(key)) {
+        issue('challenge_selection_invalid', 'A challenge target can appear only once in the selection record.', key, 'challengeSelection.decisions');
+      }
+      seenDecisionTargets.add(key);
+      if (!decision.target.id.trim() || !Number.isFinite(decision.sampleValue)
+        || decision.sampleValue < 0 || decision.sampleValue >= 1
+        || decision.sampleValue !== computeChallengeSampleValue(selection.samplingKey, decision.target)) {
+        issue('challenge_selection_invalid', 'Challenge target selection requires a valid target and stable sample value.', key, 'challengeSelection.decisions');
+      }
+      if (decision.selected && selectedTargets.has(key)) {
+        issue('challenge_selection_invalid', 'A challenge target can be selected only once.', key, 'challengeSelection.decisions');
+      }
+      if (decision.selected) selectedTargets.add(key);
+    }
+    if (!['user_requested', 'random_sample', 'not_selected', 'disabled_by_user'].includes(selection.trigger)
+      || selection.policyVersion !== 'challenger-sampling-v1') {
+      issue('challenge_selection_invalid', 'Unknown Challenger trigger or sampling policy version.', ledger.auditId, 'challengeSelection');
+    }
+    const expectedRandomSelection = new Set(selection.decisions
+      .filter((decision) => decision.sampleValue < selection.sampleRate)
+      .sort((a, b) => a.sampleValue - b.sampleValue)
+      .slice(0, selection.maxRandomTargets)
+      .map((decision) => challengeTargetKey(decision.target)));
+    if (selection.trigger === 'random_sample' || selection.trigger === 'not_selected') {
+      for (const decision of selection.decisions) {
+        if (decision.selected !== expectedRandomSelection.has(challengeTargetKey(decision.target))) {
+          issue('challenge_selection_invalid', 'Random selection does not match the recorded rate, cap and sample values.', ledger.auditId, 'challengeSelection.decisions');
+        }
+      }
+      if (selection.trigger === 'random_sample' && expectedRandomSelection.size === 0) {
+        issue('challenge_selection_invalid', 'Random selection was recorded although no target met the sample policy.', ledger.auditId, 'challengeSelection.trigger');
+      }
+      if (selection.trigger === 'not_selected' && expectedRandomSelection.size > 0) {
+        issue('challenge_selection_invalid', 'A target met the sample policy but the run was recorded as not selected.', ledger.auditId, 'challengeSelection.trigger');
+      }
+    }
+    if (selection.trigger === 'user_requested' && selection.decisions.some((decision) => !decision.selected)) {
+      issue('challenge_selection_invalid', 'An explicit user request must select every eligible target in the selection record.', ledger.auditId, 'challengeSelection.decisions');
+    }
+    if (['not_selected', 'disabled_by_user'].includes(selection.trigger) && selectedTargets.size > 0) {
+      issue('challenge_selection_invalid', 'A non-active challenge run cannot contain selected targets.', ledger.auditId, 'challengeSelection.trigger');
+    }
+    if (['user_requested', 'random_sample'].includes(selection.trigger) && selectedTargets.size === 0) {
+      issue('challenge_selection_invalid', 'A triggered challenge run must select at least one target.', ledger.auditId, 'challengeSelection.decisions');
+    }
+    for (const key of selectedTargets) {
+      if (!challenges.some((challenge) => challengeTargetKey(challenge.target) === key)) {
+        issue('challenge_missing_assessment', 'Every selected challenge target requires its own ChallengeAssessment.', key, 'challenges');
+      }
+    }
+    for (const challenge of challenges) {
+      if (!selectedTargets.has(challengeTargetKey(challenge.target))) {
+        issue('challenge_target_mismatch', 'ChallengeAssessment target was not selected by this audit.', challenge.id, 'challenges.target');
+      }
+      if ((selection.trigger === 'user_requested' && challenge.trigger !== 'user_requested')
+        || (selection.trigger === 'random_sample' && challenge.trigger !== 'random_sample')) {
+        issue('challenge_target_mismatch', 'Challenge trigger must match the audit-level selection.', challenge.id, 'challenges.trigger');
+      }
+    }
+  } else if (challenges.length > 0) {
+    issue('challenge_selection_invalid', 'Challenge assessments require an audit-level selection decision.', ledger.auditId, 'challengeSelection');
+  }
+
+  for (const challenge of challenges) {
+    if (challenge.target.kind === 'claim' && !claimIds.has(challenge.target.id)) {
+      issue('challenge_target_mismatch', 'Challenge refers to an unknown Claim.', challenge.id, 'challenges.target');
+    }
+    if (challenge.target.kind === 'relation_assertion'
+      && !(ledger.relationAssertions ?? []).some((x) => x.id === challenge.target.id)) {
+      issue('challenge_target_mismatch', 'Challenge refers to an unknown relation assertion.', challenge.id, 'challenges.target');
+    }
+    if (challenge.target.kind === 'trust_source'
+      && !(ledger.trustedSources ?? []).some((x) => x.id === challenge.target.id)) {
+      issue('challenge_target_mismatch', 'Challenge refers to a trust source not snapshotted in this audit.', challenge.id, 'challenges.target');
+    }
+    if (challenge.target.kind === 'assumption'
+      && !(ledger.assumptions ?? []).some((x) => x.id === challenge.target.id && x.status === 'active')) {
+      issue('challenge_target_mismatch', 'Challenge refers to an unknown or inactive assumption.', challenge.id, 'challenges.target');
+    }
+    for (const graphIssue of validateChallengeQuestionTree(challenge.questions)) {
+      issue('challenge_assessment_invalid', graphIssue, challenge.id, 'challenges.questions');
+    }
+    for (const passageId of challenge.evidencePassageIds) {
+      if (!passageById.has(passageId)) issue('challenge_evidence_missing', 'Challenge refers to an unknown inspected evidence passage.', passageId, 'challenges.evidencePassageIds');
+    }
+    for (const searchId of challenge.counterSearchIds) {
+      const search = ledger.searches.find((x) => x.id === searchId);
+      if (!search || search.status !== 'completed' || search.intent !== 'counter') {
+        issue('challenge_search_missing', 'Challenge requires completed counter-evidence search records.', challenge.id, 'challenges.counterSearchIds');
+        continue;
+      }
+      if (challenge.target.kind === 'claim' && !search.claimIds.includes(challenge.target.id)) {
+        issue('challenge_search_missing', 'Counter search must be linked to the challenged Claim.', challenge.id, 'challenges.counterSearchIds');
+      }
+      if (challenge.target.kind === 'relation_assertion' && !search.relationIds?.includes(challenge.target.id)) {
+        issue('challenge_search_missing', 'Counter search must be linked to the challenged relation.', challenge.id, 'challenges.counterSearchIds');
+      }
+      if (challenge.target.kind === 'trust_source' && !search.trustSourceIds?.includes(challenge.target.id)) {
+        issue('challenge_search_missing', 'Counter search must be linked to the challenged trust source.', challenge.id, 'challenges.counterSearchIds');
+      }
+      if (challenge.target.kind === 'assumption' && !search.assumptionIds?.includes(challenge.target.id)) {
+        issue('challenge_search_missing', 'Counter search must be linked to the challenged assumption.', challenge.id, 'challenges.counterSearchIds');
+      }
+    }
+    if (!challenge.actor.id.trim() || !challenge.actor.name.trim()
+      || (challenge.actor.kind === 'model' && (!challenge.actor.provider || !challenge.actor.model || !challenge.promptVersion.trim()))) {
+      issue('challenge_assessment_invalid', 'Challenge must preserve an attributable actor and model prompt provenance.', challenge.id, 'challenges.actor');
+    }
+    if (challenge.status === 'completed') {
+      if (!challenge.completedAt || !challenge.outcome || !challenge.rationale?.trim()
+        || challenge.counterSearchIds.length === 0) {
+        issue('challenge_assessment_invalid', 'Completed challenge requires a completion time, outcome, rationale and counter-search record.', challenge.id, 'challenges');
+      }
+      if (challenge.questions.some((x) => x.status === 'open')) {
+        issue('challenge_assessment_invalid', 'Completed challenge cannot leave open questions in its decision tree.', challenge.id, 'challenges.questions');
+      }
+      if (challenge.outcome && challenge.outcome !== 'unresolved' && challenge.evidencePassageIds.length === 0) {
+        issue('challenge_evidence_missing', 'A resolved challenge outcome requires inspected evidence passages.', challenge.id, 'challenges.evidencePassageIds');
+      }
+      if (challenge.outcome === 'unresolved' && challenge.limitations.length === 0) {
+        issue('challenge_assessment_invalid', 'An unresolved challenge must explain what remains unknown.', challenge.id, 'challenges.limitations');
+      }
+    }
+    if (challenge.status === 'blocked' && !challenge.blockedReason?.trim()) {
+      issue('challenge_assessment_invalid', 'Blocked challenge requires an explicit reason.', challenge.id, 'challenges.blockedReason');
+    }
+    if (ledger.status === 'completed' && challenge.status !== 'completed') {
+      issue('completed_audit_has_open_challenges', 'An audit cannot be completed while a selected challenge remains open or blocked.', challenge.id, 'challenges.status');
+    }
+  }
+  if (ledger.status === 'completed' && ledger.document.inputMode && !selection) {
+    issue('challenge_selection_invalid', 'A completed audit with an explicit input mode must retain the Challenger selection decision, including non-selection.', ledger.auditId, 'challengeSelection');
+  }
+  if (ledger.status === 'completed' && selection && selection.trigger !== 'not_selected'
+    && selection.decisions.filter((decision) => decision.selected).length !== challenges.filter((x) => x.status === 'completed').length) {
+    issue('completed_audit_has_open_challenges', 'Every selected challenge must be completed before completing the audit.', ledger.auditId, 'challenges');
   }
 
   const openClaims = ledger.claimRecords.filter((x) => !['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(x.status));

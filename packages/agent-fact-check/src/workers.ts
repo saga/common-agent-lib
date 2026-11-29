@@ -4,11 +4,12 @@ export type FactCheckWorkKind =
   | 'relation_verify'
   | 'consistency_review'
   | 'entity_resolve'
-  | 'entity_profile';
+  | 'entity_profile'
+  | 'challenge';
 
 export interface ImmutableInputRef {
   id: string;
-  kind: 'document' | 'claim' | 'evidence' | 'entity' | 'relation' | 'graph_snapshot' | 'worker_output';
+  kind: 'document' | 'claim' | 'evidence' | 'entity' | 'relation' | 'graph_snapshot' | 'worker_output' | 'trust_source' | 'assumption';
   contentHash: string;
   uri?: string;
 }

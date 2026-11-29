@@ -1,3 +1,5 @@
+import type { TrustedSourceReference } from './trust-sources.js';
+
 /**
  * Core domain contracts and deterministic helpers for evidence-based fact checking.
  * SQLite and Copilot adapters are exported from isolated modules; the host owns
@@ -75,6 +77,8 @@ export interface EvidenceSource {
   /** Known parent/source IDs, to detect copied or dependent evidence. */
   derivedFrom: string[];
   correctionOrRetractionStatus?: 'none_known' | 'corrected' | 'retracted' | 'unknown';
+  /** Human-reviewed local source reference; it never bypasses passage-level support checks. */
+  trustSourceRef?: TrustedSourceReference;
 }
 export interface EvidencePassage {
   id: string;
@@ -300,3 +304,7 @@ export * from './consistency.js';
 export * from './storage/sqlite.js';
 
 export * from './workers/copilot.js';
+
+export * from './trust-sources.js';
+export * from './challenger.js';
+export * from './storage/trust-sources.js';

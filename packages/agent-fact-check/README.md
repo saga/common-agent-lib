@@ -12,6 +12,14 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 - Evaluate extraction, verdicts, evidence relations and audit completeness against human-authored cases without inventing a document-wide truth score.
 - Calculate common financial/statistical values with explicit tolerances.
 - Track source dependencies so copied reports are not counted as independent evidence.
+- Maintain a human-reviewed local Trust Sources directory with immutable content hashes, original provenance and append-only review revisions.
+- Select optional adversarial Challenger work explicitly or through reproducible random sampling; retain its question tree, counter-searches and outcome in the audit ledger.
+
+## Trust Sources and Challenger
+
+`LocalTrustSourceLibrary` stores reviewed source bytes and `metadata.json` sidecars in a host-selected local working directory. Each source has a SHA-256 content hash and append-only human review history; each review explicitly records `reviewerKind: human`. `snapshot()` pins the exact approved review revision; `toEvidenceSource()` creates an ordinary evidence-source record with a `trustSourceRef`. When used, copy `readContent()` bytes into the audit store as a `source_capture` artifact, set `EvidenceSource.artifactId`, and add the matching snapshot to `AuditLedger.trustedSources`. The trust level is a human-assigned reliance label, not a Claim verdict or a way to bypass passage-level verification. See [the local working-directory guide](../../docs/fact-check-trust-sources.md).
+
+The Challenger uses `collectChallengeCandidates()` to identify certainty-heavy, expert-attributed, causal and high-priority Claims, material relations, active assumptions and Trust Sources actually used as evidence. `selectChallengeTargets()` applies explicit activation or reproducible random sampling (default 10%, max three random targets), and `challengeQuestionFrontier()` exposes prerequisite-aware rounds. Each selected target can be assigned a fresh `challenge` work item. The audit ledger records the selection, decision tree, counter-searches, evidence and challenge outcome. It never changes a Trust Source's human review automatically.
 
 ## Entity and relation extraction
 
