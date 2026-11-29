@@ -153,3 +153,17 @@ test('keeps partial audits visibly partial', () => {
   assert.equal(result.valid, true);
   assert.equal(result.summary.openClaims, 1);
 });
+
+test('requires assessment evidence to resolve to a linked inspected passage', () => {
+  const ledger = baseLedger();
+  ledger.assessments[0].evidencePassageIds = ['invented-passage'];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'assessment_unknown_passage'));
+});
+
+test('does not allow evidence-based verdicts without Claim-Evidence links', () => {
+  const ledger = baseLedger();
+  ledger.evidenceLinks = [];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'assessment_without_evidence'));
+});
