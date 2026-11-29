@@ -7,7 +7,7 @@ from typing import Any
 
 import networkx as nx
 
-from .adapters import EntityResolver, GraphExtractor
+from .adapters import EntityResolver, EntitySummarizer, GraphExtractor
 from .models import (
     Cluster,
     DocumentGraph,
@@ -214,3 +214,65 @@ def save_snapshot(snapshot: ExtractionSnapshot, path: str | Path) -> None:
 
 def load_snapshot(path: str | Path) -> ExtractionSnapshot:
     return ExtractionSnapshot.model_validate_json(Path(path).read_text(encoding="utf-8"))
+
+
+def summarize_entity(
+    graph: nx.MultiDiGraph,
+    name: str,
+    source_documents: dict[str, str],
+    summarizer: EntitySummarizer,
+) -> EntityProfile:
+    """Create a Cookbook-style profile from source excerpts and graph neighborhood."""
+    if name not in graph:
+        raise KeyError(f"Unknown graph entity: {name}")
+    document_ids = graph.nodes[name].get("source_documents", [])
+    excerpts = "\\n\\n".join(
+        f"[{document_id}]\\n{source_documents[document_id]}"
+        for document_id in document_ids
+        if document_id in source_documents
+    )
+    if not excerpts:
+        raise ValueError(f"No source excerpts supplied for entity {name!r}.")
+
+    relation_lines = [
+        f"- {name} --{data['predicate']}--> {target}"
+        for _, target, _, data in graph.out_edges(name, keys=True, data=True)
+    ]
+    relation_lines.extend(
+        f"- {source} --{data['predicate']}--> {name}"
+        for source, _, _, data in graph.in_edges(name, keys=True, data=True)
+    )
+    profile = summarizer.summarize(
+        name,
+        graph.nodes[name]["type"],
+        excerpts,
+        "\\n".join(sorted(set(relation_lines))),
+    )
+    # Profiles are derived summaries, not Evidence passages or verified facts.
+    graph.nodes[name]["profile"] = profile.model_dump(mode="json")
+    graph.nodes[name]["profile_source_documents"] = [
+        document_id for document_id in document_ids if document_id in source_documents
+    ]
+    return profile
+
+
+def summarize_hub_entities(
+    graph: nx.MultiDiGraph,
+    source_documents: dict[str, str],
+    summarizer: EntitySummarizer,
+    *,
+    limit: int = 3,
+) -> dict[str, EntityProfile]:
+    """Summarize the highest-degree nodes, following the Cookbook's hub-node pass."""
+    if limit < 1:
+        return {}
+    hub_nodes = [
+        node for node, _ in sorted(graph.degree(), key=lambda item: -item[1])[:limit]
+    ]
+    profiles: dict[str, EntityProfile] = {}
+    for name in hub_nodes:
+        if graph.nodes[name].get("source_documents"):
+            profiles[name] = summarize_entity(
+                graph, name, source_documents, summarizer
+            )
+    return profiles
