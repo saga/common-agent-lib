@@ -880,6 +880,17 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         if (sourceId) usedSourceIds.add(sourceId);
       }
     }
+    for (const link of ledger.relationEvidenceLinks ?? []) {
+      if (link.relation === 'irrelevant') continue;
+      const sourceId = passageById.get(link.evidencePassageId)?.sourceId;
+      if (sourceId) usedSourceIds.add(sourceId);
+    }
+    for (const challenge of ledger.challenges ?? []) {
+      for (const passageId of challenge.evidencePassageIds) {
+        const sourceId = passageById.get(passageId)?.sourceId;
+        if (sourceId) usedSourceIds.add(sourceId);
+      }
+    }
     for (const sourceId of usedSourceIds) {
       const source = sourceById.get(sourceId);
       const capture = source?.artifactId ? artifactById.get(source.artifactId) : undefined;
