@@ -440,6 +440,35 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   }
 
   const relationAssertionIds = new Set((ledger.relationAssertions ?? []).map((item) => item.id));
+  const relationAssessmentById = new Map<string, RelationVerificationAssessment>();
+  for (const assessment of ledger.relationAssessments ?? []) {
+    const current = relationAssessmentById.get(assessment.relationAssertionId);
+    if (!current || Date.parse(assessment.checkedAt) >= Date.parse(current.checkedAt)) relationAssessmentById.set(assessment.relationAssertionId, assessment);
+  }
+  const relationRecordIds = new Set((ledger.relationAuditRecords ?? []).map((x) => x.relationAssertionId));
+  for (const assertion of ledger.relationAssertions ?? []) {
+    if (!relationRecordIds.has(assertion.id)) issue('relation_missing_audit_record', 'Every extracted relation requires an independent research status record.', assertion.id, 'relationAuditRecords');
+    const record = (ledger.relationAuditRecords ?? []).find((x) => x.relationAssertionId === assertion.id);
+    const assessment = relationAssessmentById.get(assertion.id);
+    if (record && ['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(record.status) && !assessment) {
+      issue('relation_missing_assessment', 'Terminal relation status requires a relation-specific assessment.', assertion.id, 'relationAssessments');
+    }
+    if (record?.status === 'no_relevant_evidence' && assessment?.verdict !== 'unverifiable') {
+      issue('relation_missing_assessment', 'A relation with no relevant evidence must be assessed as unverifiable.', assertion.id, 'relationAssessments.verdict');
+    }
+  }
+  for (const assessment of ledger.relationAssessments ?? []) {
+    if (!relationAssertionIds.has(assessment.relationAssertionId)) issue('relation_assessment_unknown_assertion', 'Relation assessment refers to an unknown assertion.', assessment.id, 'relationAssessments.relationAssertionId');
+    if (!assessment.actor.id.trim() || !assessment.actor.name.trim() || (assessment.actor.kind === 'model' && (!assessment.actor.provider || !assessment.actor.model))) {
+      issue('relation_assessment_missing_actor', 'Relation assessment must identify its assessor.', assessment.id, 'relationAssessments.actor');
+    }
+    for (const passageId of assessment.evidencePassageIds) {
+      if (!passageById.has(passageId)) issue('relation_assessment_unknown_passage', 'Relation assessment refers to an unknown passage.', assessment.id, 'relationAssessments.evidencePassageIds');
+      else if (!(ledger.relationEvidenceLinks ?? []).some((x) => x.relationAssertionId === assessment.relationAssertionId && x.evidencePassageId === passageId)) {
+        issue('relation_assessment_passage_not_linked', 'Relation assessment evidence must be linked directly to that relation assertion.', assessment.id, 'relationAssessments.evidencePassageIds');
+      }
+    }
+  }
   for (const link of ledger.relationEvidenceLinks ?? []) {
     if (!relationAssertionIds.has(link.relationAssertionId)) {
       issue('relation_evidence_unknown_assertion', 'Relation evidence link refers to an unknown relation assertion.', link.id, 'relationEvidenceLinks.relationAssertionId');
