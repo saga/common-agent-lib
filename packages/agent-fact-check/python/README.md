@@ -1,6 +1,6 @@
 # Fact Check graph extraction (Python)
 
-This subpackage follows Anthropic's [Knowledge Graph Construction with Claude](https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/knowledge_graph) Cookbook: Pydantic structured output, joint entity/relation extraction, description-assisted entity resolution by type, NetworkX `MultiDiGraph`, bounded subgraph serialization and gold-set P/R/F1 evaluation.
+This subpackage follows Anthropic's [Knowledge Graph Construction with Claude](https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/knowledge_graph) Cookbook: Pydantic structured output, joint entity/relation extraction, description-assisted entity resolution by type, NetworkX `MultiDiGraph`, bounded subgraph serialization, hub-entity summarization and gold-set P/R/F1 evaluation.
 
 ## Install
 
@@ -44,7 +44,7 @@ For large documents, the caller supplies chunks and invokes `extract_document` o
 
 Implement `GraphExtractor.extract(text)` and `EntityResolver.resolve(entity_type, entities)`, or use `CallableGraphAdapter` when the provider can return the requested Pydantic schema. Keep provider-specific APIs outside the graph models and pipeline.
 
-## Snapshot and evaluation
+## Entity summarization\n\nThe optional summarization pass follows the Cookbook's hub-node pattern. It pools caller-supplied source excerpts, adds incoming/outgoing graph relations, and returns `EntityProfile(summary, key_facts, time_range)`. The graph records which source documents were supplied. Profiles are navigation/context summaries, not evidence; verify every material key fact against the original source before using it in a verdict.\n\n## Snapshot and evaluation
 
 ```python
 from fact_check_graph import make_snapshot, save_snapshot
