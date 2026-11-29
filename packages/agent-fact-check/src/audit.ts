@@ -201,7 +201,7 @@ export type AuditIssueCode =
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
   | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage'
-  | 'assessment_missing_actor' | 'work_execution_invalid' | 'unknown_artifact' | 'document_artifact_hash_mismatch'
+  | 'assessment_missing_actor' | 'work_execution_invalid' | 'worker_output_artifact_missing' | 'unknown_artifact' | 'document_artifact_hash_mismatch'
   | 'source_artifact_hash_mismatch' | 'completed_audit_missing_original_artifact';
 
 export interface AuditValidationIssue {
@@ -381,6 +381,15 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   if (ledger.workPlan) {
     for (const validationIssue of validateWorkExecutions(ledger.workPlan, ledger.workExecutions ?? [])) {
       issue('work_execution_invalid', validationIssue, ledger.auditId, 'workExecutions');
+    }
+    for (const execution of ledger.workExecutions ?? []) {
+      if (execution.status !== 'completed') continue;
+      for (const output of execution.outputRefs) {
+        const artifact = artifactById.get(output.id);
+        if (!artifact || artifact.contentHash !== output.contentHash) {
+          issue('worker_output_artifact_missing', 'Completed worker output must be persisted as an immutable artifact with a matching hash.', execution.workItemId, 'workExecutions.outputRefs');
+        }
+      }
     }
   } else if ((ledger.workExecutions ?? []).length > 0) {
     issue('work_execution_invalid', 'Worker executions require their immutable work plan.', ledger.auditId, 'workPlan');
