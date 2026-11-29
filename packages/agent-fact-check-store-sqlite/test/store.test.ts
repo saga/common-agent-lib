@@ -15,12 +15,12 @@ function temporaryStore() {
   return { root, store };
 }
 
-function partialLedger() {
+function partialLedger(documentId = 'doc-1') {
   return {
     schemaVersion: 1 as const,
     auditId: 'audit-1',
     document: {
-      document: { documentId: 'doc-1', title: 'Example' },
+      document: { documentId, title: 'Example' },
       contentHash: 'sha256:document',
       capturedAt: '2026-11-29T10:00:00Z',
     },
@@ -107,12 +107,12 @@ test('persists consistency review snapshots against exact source audit revisions
   const { root, store } = temporaryStore();
   try {
     const first = { ...partialLedger(), auditId: 'audit-1' };
-    const second = { ...partialLedger(), auditId: 'audit-2' };
+    const second = { ...partialLedger('doc-2'), auditId: 'audit-2' };
     const firstRevision = store.saveAudit(first);
     const secondRevision = store.saveAudit(second);
     const assertions = [
-      { id: 'r1', targetKind: 'relation_assertion' as const, targetId: 'r1', subject: 'Acme', predicate: 'acquired', object: 'Beta', sourceDocumentId: 'doc-1', sourceQuote: 'Acme acquired Beta.', polarity: 'affirmed' as const },
-      { id: 'r2', targetKind: 'relation_assertion' as const, targetId: 'r2', subject: 'Acme', predicate: 'acquired', object: 'Beta', sourceDocumentId: 'doc-2', sourceQuote: 'Acme did not acquire Beta.', polarity: 'negated' as const },
+      { id: 'r1', targetKind: 'relation_assertion' as const, targetId: 'r1', subject: 'Acme', predicate: 'acquired', object: 'Beta', sourceAuditId: 'audit-1', sourceDocumentId: 'doc-1', sourceQuote: 'Acme acquired Beta.', polarity: 'affirmed' as const },
+      { id: 'r2', targetKind: 'relation_assertion' as const, targetId: 'r2', subject: 'Acme', predicate: 'acquired', object: 'Beta', sourceAuditId: 'audit-2', sourceDocumentId: 'doc-2', sourceQuote: 'Acme did not acquire Beta.', polarity: 'negated' as const },
     ];
     const findings = compareCrossDocumentAssertions(assertions);
     const run: ConsistencyReviewRun = {
