@@ -164,6 +164,7 @@ export interface CredibilityRating {
   rationale: string;
   supportingPassageIds: string[];
   contradictingPassageIds: string[];
+  searchRecordIds: string[];
   actor: AssessmentActor;
   assessedAt: string;
   rubricVersion: string;
