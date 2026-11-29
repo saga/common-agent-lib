@@ -30,7 +30,7 @@ The workflow is provider-neutral. Use the host's document parser, search tools, 
 
 ### 1. Establish the document and its boundaries
 
-Identify document title, author/publisher, version, publication date, stated scope, geography, reporting period and intended audience when available. Record a stable document identifier or content hash.
+Identify document title, author/publisher, version, publication date, stated scope, geography, reporting period and intended audience when available. Freeze the exact original file or fetched source as an immutable artifact, record its content hash and storage/version reference, then record parser identity/version and source-map artifact. A completed audit must point to the frozen original artifact; a URL alone is not an immutable snapshot.
 
 Use the host parser to preserve headings, paragraphs, page numbers, tables, figure captions, footnotes, citation markers and reference lists. Keep a mapping from extracted text back to the original location. Mark OCR, table extraction or figure transcription as uncertain when fidelity is not established.
 
@@ -144,7 +144,7 @@ Use the domain contract from `@saga/agent-fact-check`:
 - `misleading`: wording, omission, framing or metric choice creates a materially wrong impression;
 - `not_a_factual_claim`: opinion or other statement to which factual truth labels do not apply.
 
-For forecasts and opinions, assess assumptions, evidence base, uncertainty and scope without converting them into factual verdicts. Confidence describes confidence in the assessment process, not the probability that the claim is true.
+For forecasts and opinions, assess assumptions, evidence base, uncertainty and scope without converting them into factual verdicts. Confidence describes confidence in the assessment process, not the probability that the claim is true. Record the assessor actor on every verdict; model/provider and prompt version must be retained for agent-generated assessments.
 
 A verdict must cite the evidence passages that justify it and list limitations. If supporting and contradicting evidence conflict, explain the conflict and avoid a false sense of certainty.
 
