@@ -199,15 +199,34 @@ export class SqliteFactCheckStore {
         throw new Error('Consistency review references a missing or changed source audit revision: ' + source.auditId + ':' + source.revision);
       }
     }
-    const sourceDocuments = new Map<string, string>();
+    const sourceLedgers = new Map<string, AuditLedger>();
     for (const source of run.sourceAuditRevisions) {
       const row = this.db.prepare('SELECT ledger_json FROM audit_revisions WHERE audit_id = ? AND revision = ?').get(source.auditId, source.revision) as Record<string, unknown>;
-      const ledger = JSON.parse(String(row.ledger_json)) as AuditLedger;
-      sourceDocuments.set(source.auditId, ledger.document.document.documentId);
+      sourceLedgers.set(source.auditId, JSON.parse(String(row.ledger_json)) as AuditLedger);
     }
     for (const assertion of run.assertions) {
-      if (sourceDocuments.get(assertion.sourceAuditId) !== assertion.sourceDocumentId) {
+      const ledger = sourceLedgers.get(assertion.sourceAuditId);
+      if (!ledger || ledger.document.document.documentId !== assertion.sourceDocumentId) {
         throw new Error('Consistency assertion source document does not match its pinned audit revision: ' + assertion.id);
+      }
+      if (assertion.targetKind === 'claim') {
+        const claim = ledger.claims.find((x) => x.id === assertion.targetId);
+        if (!claim || (!claim.text.includes(assertion.sourceQuote) && claim.location.quote !== assertion.sourceQuote)) {
+          throw new Error('Consistency assertion does not resolve to its source Claim and quote: ' + assertion.id);
+        }
+      } else {
+        const relation = (ledger.relationAssertions ?? []).find((x) => x.id === assertion.targetId);
+        if (!relation || relation.sourceQuote !== assertion.sourceQuote) {
+          throw new Error('Consistency assertion does not resolve to its source RelationAssertion and quote: ' + assertion.id);
+        }
+      }
+    }
+    const availablePassageIds = new Set([...sourceLedgers.values()].flatMap((ledger) => ledger.passages.map((x) => x.id)));
+    for (const resolution of run.resolutions) {
+      for (const passageId of resolution.evidencePassageIds) {
+        if (!availablePassageIds.has(passageId)) {
+          throw new Error('Consistency resolution refers to a passage outside its pinned source audits: ' + passageId);
+        }
       }
     }
     const json = JSON.stringify(run);
