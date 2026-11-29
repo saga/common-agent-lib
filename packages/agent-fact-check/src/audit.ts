@@ -68,6 +68,7 @@ export interface AuditSearchRecord {
   intent: SearchIntent;
   searchedAt: string;
   status: 'completed' | 'failed' | 'skipped';
+  relationIds?: string[];
   resultNote?: string;
 }
 export interface CitationAuditRecord {
@@ -117,6 +118,8 @@ export interface RelationAuditRecord {
   relationAssertionId: string;
   status: ResearchStatus;
   statusReason?: string;
+  independentSearchRequired?: boolean;
+  counterSearchRequired?: boolean;
 }
 export interface RelationVerificationAssessment {
   id: string;
@@ -192,6 +195,7 @@ export type AuditIssueCode =
   | 'relation_evidence_unknown_passage' | 'relation_missing_audit_record' | 'relation_missing_assessment'
   | 'relation_assessment_unknown_assertion' | 'relation_assessment_unknown_passage'
   | 'relation_assessment_passage_not_linked' | 'relation_assessment_missing_actor'
+  | 'relation_audit_unknown_assertion' | 'duplicate_relation_audit_record' | 'relation_no_evidence_without_search'
   | 'credibility_unknown_claim'
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
@@ -445,13 +449,33 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     const current = relationAssessmentById.get(assessment.relationAssertionId);
     if (!current || Date.parse(assessment.checkedAt) >= Date.parse(current.checkedAt)) relationAssessmentById.set(assessment.relationAssertionId, assessment);
   }
-  const relationRecordIds = new Set((ledger.relationAuditRecords ?? []).map((x) => x.relationAssertionId));
+  const relationRecordIds = new Set<string>();
+  for (const record of ledger.relationAuditRecords ?? []) {
+    if (!relationAssertionIds.has(record.relationAssertionId)) issue('relation_audit_unknown_assertion', 'Relation audit record refers to an unknown assertion.', record.relationAssertionId, 'relationAuditRecords.relationAssertionId');
+    if (relationRecordIds.has(record.relationAssertionId)) issue('duplicate_relation_audit_record', 'Only one current research status record is allowed per relation assertion.', record.relationAssertionId, 'relationAuditRecords');
+    relationRecordIds.add(record.relationAssertionId);
+  }
   for (const assertion of ledger.relationAssertions ?? []) {
     if (!relationRecordIds.has(assertion.id)) issue('relation_missing_audit_record', 'Every extracted relation requires an independent research status record.', assertion.id, 'relationAuditRecords');
     const record = (ledger.relationAuditRecords ?? []).find((x) => x.relationAssertionId === assertion.id);
     const assessment = relationAssessmentById.get(assertion.id);
     if (record && ['completed', 'no_relevant_evidence', 'conflicting_evidence'].includes(record.status) && !assessment) {
       issue('relation_missing_assessment', 'Terminal relation status requires a relation-specific assessment.', assertion.id, 'relationAssessments');
+    }
+    if (record?.status === 'no_relevant_evidence') {
+      const searched = ledger.searches.some((x) => x.relationIds?.includes(assertion.id)
+        && ['support', 'independent'].includes(x.intent) && x.status === 'completed');
+      if (!searched) issue('relation_no_evidence_without_search', 'No-evidence relation status requires a completed relation-specific support or independent search.', assertion.id, 'searches');
+    }
+    if (record && (record.independentSearchRequired || record.counterSearchRequired)) {
+      const requiredIntents: SearchIntent[] = [];
+      if (record.independentSearchRequired) requiredIntents.push('independent');
+      if (record.counterSearchRequired) requiredIntents.push('counter');
+      for (const intent of requiredIntents) {
+        if (!ledger.searches.some((x) => x.relationIds?.includes(assertion.id) && x.intent === intent && x.status === 'completed')) {
+          issue('relation_no_evidence_without_search', 'Relation requires a completed ' + intent + ' search.', assertion.id, 'searches');
+        }
+      }
     }
     if (record?.status === 'no_relevant_evidence' && assessment?.verdict !== 'unverifiable') {
       issue('relation_missing_assessment', 'A relation with no relevant evidence must be assessed as unverifiable.', assertion.id, 'relationAssessments.verdict');
