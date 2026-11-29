@@ -38,7 +38,17 @@ function baseLedger(): AuditLedger {
       document: { documentId: 'doc-1', title: 'Example report' },
       contentHash: 'sha256:doc',
       capturedAt: '2026-11-29T11:00:00Z',
+      artifactId: 'original-document',
     },
+    artifacts: [{
+      id: 'original-document',
+      role: 'original_document',
+      uri: 's3://fact-check/audit-1/original.pdf',
+      contentHash: 'sha256:doc',
+      capturedAt: '2026-11-29T11:00:00Z',
+      storageProvider: 's3',
+      versionId: 'version-1',
+    }],
     blocks: [{
       id: 'block-1', kind: 'paragraph', locator: 'page 1, paragraph 1',
       disposition: 'claim', claimIds: ['claim-1'],
@@ -441,4 +451,19 @@ test('rejects worker outputs produced from changed inputs', () => {
   }];
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'work_execution_invalid'));
+});
+
+
+test('requires an immutable original document artifact for completed audits', () => {
+  const ledger = baseLedger();
+  ledger.document.artifactId = undefined;
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'completed_audit_missing_original_artifact'));
+});
+
+test('rejects document artifact references whose content hash changed', () => {
+  const ledger = baseLedger();
+  ledger.artifacts![0].contentHash = 'sha256:other';
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'document_artifact_hash_mismatch'));
 });
