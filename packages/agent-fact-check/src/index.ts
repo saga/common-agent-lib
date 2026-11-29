@@ -187,7 +187,7 @@ export function summarizeEvidenceCoverage(
   }
   return {
     totalClaims: claims.length,
-    assessedClaims: assessmentByClaim.size,
+    assessedClaims: claims.filter((claim) => assessmentByClaim.has(claim.id)).length,
     byVerdict,
     highPriorityUnverified,
     claimsWithoutEvidence,
