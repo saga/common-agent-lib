@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { CopilotClient, CopilotSession } from '@github/copilot-sdk';
+import type {
+  FactCheckWorkExecution, FactCheckWorkItem, FactCheckWorkerIdentity, ImmutableInputRef,
+} from '../workers.js';
 
 type CopilotCreateSessionConfig = Parameters<CopilotClient['createSession']>[0];
 export interface CopilotFactCheckRuntimePort {
@@ -7,9 +10,6 @@ export interface CopilotFactCheckRuntimePort {
   runTurn(input: { turnId: string; lockKey: string; session: CopilotSession; prompt: string; timeoutMs?: number }): Promise<{ content: string }>;
   deleteSession(sessionId: string): Promise<void>;
 }
-import type {
-  FactCheckWorkExecution, FactCheckWorkItem, FactCheckWorkerIdentity, ImmutableInputRef,
-} from '../workers.js';
 
 export interface ResolvedWorkerInput {
   ref: ImmutableInputRef;
