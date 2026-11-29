@@ -49,6 +49,10 @@ function baseLedger(): AuditLedger {
       capturedAt: '2026-11-29T11:00:00Z',
       storageProvider: 's3',
       versionId: 'version-1',
+    }, {
+      id: 'graph-snapshot', role: 'graph_snapshot',
+      uri: 's3://fact-check/audit-1/graph.json', contentHash: 'sha256:graph',
+      capturedAt: '2026-11-29T11:45:00Z', storageProvider: 's3', versionId: 'graph-v1',
     }],
     blocks: [{
       id: 'block-1', kind: 'paragraph', locator: 'page 1, paragraph 1',
@@ -366,6 +370,7 @@ test('records entity identity resolution separately from entity truth', () => {
     entityType: 'ORGANIZATION',
     aliases: ['Example Corporation', 'Example Corp'],
     sourceMentionRefs: ['doc-1:block-1:mention-1'],
+    graphArtifactId: 'graph-snapshot',
     status: 'resolved',
     rationale: 'The filing identifies both names as the same legal entity.',
     actor: {
