@@ -12,6 +12,8 @@ export interface FactCheckEvaluationCase {
   goldVerdicts?: Record<string, string>;
   goldEvidenceRelations?: Record<string, string>;
   goldCitationStates?: Record<string, string>;
+  /** Source ID -> expected lineage state: verified_independent, known_dependent or unknown. */
+  goldSourceLineage?: Record<string, string>;
   /** Stable key: <claimId>:<reasoningIssueKind>; value is the final issue status. */
   goldReasoningIssues?: Record<string, string>;
   expectedAuditValid?: boolean;
@@ -22,6 +24,8 @@ export interface FactCheckEvaluationObservation {
   predictedVerdicts?: Record<string, string>;
   predictedEvidenceRelations?: Record<string, string>;
   predictedCitationStates?: Record<string, string>;
+  /** Source ID -> observed lineage state, using the same values as goldSourceLineage. */
+  predictedSourceLineage?: Record<string, string>;
   /** Same stable <claimId>:<reasoningIssueKind> key used by the gold case. */
   predictedReasoningIssues?: Record<string, string>;
   auditValid?: boolean;
@@ -37,6 +41,7 @@ export interface EvaluationMetrics {
   verdictAccuracy: RatioMetric;
   evidenceRelationAccuracy: RatioMetric;
   citationStateAccuracy: RatioMetric;
+  sourceLineageAccuracy: RatioMetric;
   reasoningIssueDetection: { precision: RatioMetric; recall: RatioMetric; f1: number | null };
   auditValidationAccuracy: RatioMetric;
   caseCount: number;
@@ -65,6 +70,7 @@ function evaluateGroup(
   let verdictCorrect = 0, verdictTotal = 0;
   let relationCorrect = 0, relationTotal = 0;
   let citationCorrect = 0, citationTotal = 0;
+  let lineageCorrect = 0, lineageTotal = 0;
   let reasoningCorrect = 0, reasoningPredicted = 0, reasoningGold = 0;
   let auditCorrect = 0, auditTotal = 0;
   for (const item of cases) {
@@ -77,6 +83,7 @@ function evaluateGroup(
       verdictTotal += Object.keys(item.goldVerdicts ?? {}).length;
       relationTotal += Object.keys(item.goldEvidenceRelations ?? {}).length;
       citationTotal += Object.keys(item.goldCitationStates ?? {}).length;
+      lineageTotal += Object.keys(item.goldSourceLineage ?? {}).length;
       if (item.goldReasoningIssues !== undefined) reasoningGold += Object.keys(item.goldReasoningIssues).length;
       if (item.expectedAuditValid !== undefined) auditTotal += 1;
       continue;
@@ -111,6 +118,12 @@ function evaluateGroup(
       const value = actual.predictedCitationStates?.[id];
       if (value === expected) citationCorrect += 1;
       else failures.push({ caseId: item.id, category: item.category, check: 'citation_state:' + id, expected, actual: value ?? 'missing' });
+    }
+    for (const [id, expected] of Object.entries(item.goldSourceLineage ?? {})) {
+      lineageTotal += 1;
+      const value = actual.predictedSourceLineage?.[id];
+      if (value === expected) lineageCorrect += 1;
+      else failures.push({ caseId: item.id, category: item.category, check: 'source_lineage:' + id, expected, actual: value ?? 'missing' });
     }
     if (item.goldReasoningIssues !== undefined) {
       const expectedIssues = item.goldReasoningIssues;
@@ -154,6 +167,7 @@ function evaluateGroup(
     verdictAccuracy: ratio(verdictCorrect, verdictTotal),
     evidenceRelationAccuracy: ratio(relationCorrect, relationTotal),
     citationStateAccuracy: ratio(citationCorrect, citationTotal),
+    sourceLineageAccuracy: ratio(lineageCorrect, lineageTotal),
     reasoningIssueDetection: {
       precision: ratio(reasoningCorrect, reasoningPredicted),
       recall: ratio(reasoningCorrect, reasoningGold),
