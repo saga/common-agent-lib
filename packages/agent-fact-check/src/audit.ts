@@ -84,6 +84,14 @@ export interface RelationAssertion {
   sourceQuote: string;
   sourceLocation?: Record<string, string | number>;
 }
+export interface RelationEvidenceLink {
+  id: string;
+  relationAssertionId: string;
+  evidencePassageId: string;
+  relation: EvidenceRelation;
+  rationale: string;
+  directness: 'direct' | 'indirect';
+}
 
 export interface AuditLedger {
   schemaVersion: 1;
@@ -100,6 +108,8 @@ export interface AuditLedger {
   numericChecks: AuditNumericCheck[];
   /** Optional graph assertions extracted from source Claims; never treated as verified facts. */
   relationAssertions?: RelationAssertion[];
+  /** Evidence links that support, contradict or qualify a specific graph relation. */
+  relationEvidenceLinks?: RelationEvidenceLink[];
   assessments: VerificationAssessment[];
   status: 'partial' | 'completed';
   createdAt: string;
@@ -124,7 +134,8 @@ export type AuditIssueCode =
   | 'conflicting_evidence_missing_both_sides'
   | 'relation_assertion_missing_endpoint' | 'relation_assertion_missing_claim' | 'relation_assertion_missing_provenance'
   | 'relation_assertion_unknown_claim' | 'relation_assertion_source_mismatch'
-  | 'relation_assertion_quote_mismatch';
+  | 'relation_assertion_quote_mismatch' | 'relation_evidence_unknown_assertion'
+  | 'relation_evidence_unknown_passage';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -174,6 +185,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   unique(ledger.numericChecks, 'numericChecks');
   unique(ledger.assessments, 'assessments');
   unique(ledger.relationAssertions ?? [], 'relationAssertions');
+  unique(ledger.relationEvidenceLinks ?? [], 'relationEvidenceLinks');
 
   const claimIds = new Set(ledger.claims.map((x) => x.id));
   const blockIds = new Set(ledger.blocks.map((x) => x.id));
@@ -271,6 +283,16 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         && !claim.location.quote.includes(assertion.sourceQuote)) {
         issue('relation_assertion_quote_mismatch', 'Relation assertion quote must be traceable to the original Claim text or source quote.', assertion.id, 'relationAssertions.sourceQuote');
       }
+    }
+  }
+
+  const relationAssertionIds = new Set((ledger.relationAssertions ?? []).map((item) => item.id));
+  for (const link of ledger.relationEvidenceLinks ?? []) {
+    if (!relationAssertionIds.has(link.relationAssertionId)) {
+      issue('relation_evidence_unknown_assertion', 'Relation evidence link refers to an unknown relation assertion.', link.id, 'relationEvidenceLinks.relationAssertionId');
+    }
+    if (!passageById.has(link.evidencePassageId)) {
+      issue('relation_evidence_unknown_passage', 'Relation evidence link refers to an unknown inspected passage.', link.id, 'relationEvidenceLinks.evidencePassageId');
     }
   }
 
