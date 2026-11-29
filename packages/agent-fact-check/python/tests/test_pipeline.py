@@ -180,3 +180,35 @@ def test_resolver_can_choose_a_canonical_name_not_present_as_a_surface_form():
     assert aliases["NASA"] == canonical_name
     assert aliases["National Aeronautics and Space Administration"] == canonical_name
     assert canonical[canonical_name]["type"] == "ORGANIZATION"
+
+
+def test_graph_json_round_trip_preserves_parallel_directed_edges(tmp_path: Path):
+    from fact_check_graph import load_graph_json, save_graph_json
+
+    document = DocumentGraph(
+        document_id="d", chunk_id="0", extraction_model="fake",
+        entities=[
+            Entity(name="A", type="ORGANIZATION", description="A"),
+            Entity(name="B", type="ORGANIZATION", description="B"),
+        ],
+        relations=[
+            Relation(source="A", predicate="owns", target="B"),
+            Relation(source="A", predicate="supplies", target="B"),
+            Relation(source="B", predicate="depends on", target="A"),
+        ],
+    )
+    aliases, canonical = resolve_entity_clusters([document], FakeResolver())
+    graph = build_graph([document], aliases, canonical)
+    path = tmp_path / "graph.json"
+    save_graph_json(graph, path)
+    loaded = load_graph_json(path)
+
+    assert isinstance(loaded, nx.MultiDiGraph)
+    assert loaded.number_of_edges() == 3
+    predicates = {
+        data["predicate"]
+        for _, _, _, data in loaded.edges(keys=True, data=True)
+    }
+    assert predicates == {"owns", "supplies", "depends on"}
+    assert loaded.has_edge("A", "B")
+    assert loaded.has_edge("B", "A")
