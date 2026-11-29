@@ -114,6 +114,13 @@ export function validateWorkExecutions(
     }
     if (seen.has(execution.workItemId)) issues.push('duplicate_execution:' + execution.workItemId);
     seen.add(execution.workItemId);
+    if (execution.status === 'completed' && (!execution.worker.actorId.trim() || !execution.worker.actorName.trim())) {
+      issues.push('missing_worker_identity:' + execution.workItemId);
+    }
+    if (execution.status === 'completed' && ['agent', 'model'].includes(execution.worker.actorKind)
+      && (!execution.worker.provider?.trim() || !execution.worker.model?.trim() || !execution.worker.promptVersion?.trim())) {
+      issues.push('missing_worker_model_provenance:' + execution.workItemId);
+    }
     if (execution.status === 'completed' && !execution.completedAt) {
       issues.push('completed_without_timestamp:' + execution.workItemId);
     }
