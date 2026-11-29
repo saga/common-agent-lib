@@ -99,25 +99,31 @@ def resolve_entity_clusters(
 def _validated_clusters(
     resolved: ResolvedClusters, input_names: set[str]
 ) -> list[Cluster]:
-    seen: list[str] = []
+    clusters: list[Cluster] = []
+    seen: set[str] = set()
+    duplicates: set[str] = set()
     for cluster in resolved.clusters:
-        if cluster.canonical not in cluster.aliases:
-            # Cookbook's canonical form is itself one of the aliases.
-            cluster = Cluster(
-                canonical=cluster.canonical,
-                aliases=[cluster.canonical, *cluster.aliases],
-            )
-        seen.extend(cluster.aliases)
-    unknown = set(seen) - input_names
-    duplicates = {name for name in seen if seen.count(name) > 1}
+        aliases = list(cluster.aliases)
+        if cluster.canonical not in aliases:
+            if cluster.canonical not in input_names:
+                raise ValueError(
+                    f"Canonical name {cluster.canonical!r} is not one of the input names."
+                )
+            aliases.append(cluster.canonical)
+        for alias in aliases:
+            if alias in seen:
+                duplicates.add(alias)
+            seen.add(alias)
+        clusters.append(Cluster(canonical=cluster.canonical, aliases=aliases))
+
+    unknown = seen - input_names
     if unknown or duplicates:
         raise ValueError(
             f"Invalid resolver output (unknown={sorted(unknown)}, "
             f"duplicates={sorted(duplicates)})."
         )
     # Explicitly preserve resolver omissions as singleton clusters.
-    missing = input_names - set(seen)
-    clusters = list(resolved.clusters)
+    missing = input_names - seen
     clusters.extend(Cluster(canonical=name, aliases=[name]) for name in sorted(missing))
     return clusters
 
