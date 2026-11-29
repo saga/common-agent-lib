@@ -48,7 +48,7 @@ function baseLedger(): AuditLedger {
       claimId: 'claim-1', blockIds: ['block-1'], status: 'completed',
       counterEvidenceSearchRequired: false,
     }],
-    searches: [],
+    searches: [{ id: 'search-counter-1', claimIds: ['claim-1'], query: 'Example Corp revenue decrease correction', surface: 'web', intent: 'counter', searchedAt: '2026-11-29T11:20:00Z', status: 'completed' }],
     sources: [{
       id: 'source-1', title: 'Annual filing', uri: 'https://example.org/filing',
       sourceKind: 'audited_financial', accessedAt: '2026-11-29T11:30:00Z',
@@ -116,7 +116,7 @@ test('does not treat absence of evidence as contradiction', () => {
 
 test('requires counter-evidence search for high-priority claims when configured', () => {
   const ledger = baseLedger();
-  ledger.claimRecords[0].counterEvidenceSearchRequired = true;
+  ledger.searches[0].status = 'skipped';
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'missing_counter_search'));
 });
