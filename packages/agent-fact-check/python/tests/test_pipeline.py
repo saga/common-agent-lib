@@ -1,0 +1,126 @@
+from pathlib import Path
+
+import networkx as nx
+import pytest
+
+from fact_check_graph import (
+    Cluster,
+    DocumentGraph,
+    Entity,
+    ExtractedGraph,
+    Relation,
+    ResolvedClusters,
+    build_graph,
+    load_snapshot,
+    make_snapshot,
+    resolve_entity_clusters,
+    save_snapshot,
+    serialize_subgraph,
+    validate_extracted_graph,
+)
+
+
+class FakeExtractor:
+    def extract(self, text):
+        return ExtractedGraph(
+            entities=[
+                Entity(name="NASA", type="ORGANIZATION", description="US space agency"),
+                Entity(name="Apollo 11", type="EVENT", description="Lunar mission"),
+            ],
+            relations=[Relation(source="NASA", predicate="operated", target="Apollo 11")],
+        )
+
+
+class FakeResolver:
+    def resolve(self, entity_type, entities):
+        names = [item["name"] for item in entities]
+        return ResolvedClusters(clusters=[
+            Cluster(canonical=name, aliases=[name]) for name in names
+        ])
+
+
+class IncompleteResolver:
+    def resolve(self, entity_type, entities):
+        return ResolvedClusters(clusters=[])
+
+
+class FailingResolver:
+    def resolve(self, entity_type, entities):
+        raise RuntimeError("provider unavailable")
+
+
+def test_extract_validate_and_build_multidigraph():
+    from fact_check_graph import extract_document
+
+    document = extract_document(
+        FakeExtractor(), "doc-1", "NASA operated Apollo 11.", extraction_model="fake"
+    )
+    aliases, canonical = resolve_entity_clusters([document], FakeResolver())
+    graph = build_graph([document], aliases, canonical)
+
+    assert isinstance(graph, nx.MultiDiGraph)
+    assert graph.number_of_edges() == 1
+    assert graph.edges["NASA", "Apollo 11", "doc-1:0:0"]["predicate"] == "operated"
+    assert graph.edges["NASA", "Apollo 11", "doc-1:0:0"]["assertion_status"] == "candidate"
+
+
+def test_resolver_omissions_are_preserved_as_singletons():
+    document = DocumentGraph(
+        document_id="d", chunk_id="0", extraction_model="fake",
+        entities=[
+            Entity(name="NASA", type="ORGANIZATION", description="Agency"),
+            Entity(name="ESA", type="ORGANIZATION", description="Agency"),
+        ],
+        relations=[],
+    )
+    aliases, canonical = resolve_entity_clusters([document], IncompleteResolver())
+    assert aliases == {"NASA": "NASA", "ESA": "ESA"}
+    assert set(canonical) == {"NASA", "ESA"}
+
+
+def test_resolver_failure_preserves_all_entities():
+    document = DocumentGraph(
+        document_id="d", chunk_id="0", extraction_model="fake",
+        entities=[Entity(name="NASA", type="ORGANIZATION", description="Agency")],
+        relations=[],
+    )
+    aliases, canonical = resolve_entity_clusters([document], FailingResolver())
+    assert aliases["NASA"] == "NASA"
+    assert "NASA" in canonical
+
+
+def test_invalid_relation_endpoint_is_rejected():
+    graph = ExtractedGraph(
+        entities=[Entity(name="A", type="ORGANIZATION", description="A")],
+        relations=[Relation(source="A", predicate="owns", target="B")],
+    )
+    with pytest.raises(ValueError, match="endpoint"):
+        validate_extracted_graph(graph)
+
+
+def test_subgraph_serialization_keeps_direction_and_predicate():
+    document = DocumentGraph(
+        document_id="d", chunk_id="0", extraction_model="fake",
+        entities=[
+            Entity(name="A", type="ORGANIZATION", description="A"),
+            Entity(name="B", type="ORGANIZATION", description="B"),
+        ],
+        relations=[Relation(source="A", predicate="acquired", target="B")],
+    )
+    aliases, canonical = resolve_entity_clusters([document], FakeResolver())
+    graph = build_graph([document], aliases, canonical)
+    assert serialize_subgraph(graph, "A", 1) == "(A) --[acquired]--> (B)"
+
+
+def test_json_snapshot_round_trip(tmp_path: Path):
+    document = DocumentGraph(
+        document_id="d", chunk_id="0", extraction_model="fake",
+        entities=[Entity(name="A", type="ORGANIZATION", description="A")],
+        relations=[],
+    )
+    snapshot = make_snapshot([document], extractor="fake")
+    path = tmp_path / "snapshot.json"
+    save_snapshot(snapshot, path)
+    loaded = load_snapshot(path)
+    assert loaded.documents[0].document_id == "d"
+    assert loaded.documents[0].content_hash == document.content_hash
