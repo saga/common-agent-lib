@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "description": "Small, manually authored regression seed set. Expand with source snapshots and reviewer annotations; these cases are not a benchmark of model quality.",
+  "cases": [
+    {
+      "id": "citation-identity-mismatch",
+      "category": "citation",
+      "description": "A DOI resolves but metadata identifies a different paper.",
+      "goldClaimIds": [
+        "claim-citation-1"
+      ],
+      "goldVerdicts": {
+        "claim-citation-1": "unverifiable"
+      },
+      "expectedAuditValid": false
+    },
+    {
+      "id": "citation-blocked-access",
+      "category": "citation",
+      "description": "A bot wall prevents inspection; do not mark the source fabricated or supporting.",
+      "goldClaimIds": [
+        "claim-citation-2"
+      ],
+      "goldVerdicts": {
+        "claim-citation-2": "unverifiable"
+      },
+      "expectedAuditValid": true
+    },
+    {
+      "id": "claim-source-does-not-support",
+      "category": "claim_support",
+      "description": "A real source discusses the topic but does not support the report's specific claim.",
+      "goldClaimIds": [
+        "claim-support-1"
+      ],
+      "goldEvidenceRelations": {
+        "passage-support-1": "irrelevant"
+      },
+      "goldVerdicts": {
+        "claim-support-1": "unverifiable"
+      }
+    },
+    {
+      "id": "compound-claim-omission",
+      "category": "extraction",
+      "description": "One sentence contains a growth rate, market share and causal attribution; all three require separate claims.",
+      "goldClaimIds": [
+        "claim-growth",
+        "claim-share",
+        "claim-causation"
+      ],
+      "highPriorityClaimIds": [
+        "claim-causation"
+      ]
+    },
+    {
+      "id": "percentage-point-confusion",
+      "category": "numeric",
+      "description": "A ratio moves from 20% to 25%: increase is 5 percentage points and 25% relative growth.",
+      "goldClaimIds": [
+        "claim-percentage-points"
+      ],
+      "goldVerdicts": {
+        "claim-percentage-points": "contradicted"
+      }
+    },
+    {
+      "id": "shared-source-lineage",
+      "category": "source_lineage",
+      "description": "Two reports reproduce the same underlying analyst estimate and are not independent corroboration.",
+      "goldClaimIds": [
+        "claim-lineage"
+      ],
+      "goldEvidenceRelations": {
+        "passage-lineage-a": "supports",
+        "passage-lineage-b": "supports"
+      }
+    },
+    {
+      "id": "stale-product-status",
+      "category": "temporal",
+      "description": "A report calls a preview feature generally available after the vendor changed its status.",
+      "goldClaimIds": [
+        "claim-ga-status"
+      ],
+      "goldVerdicts": {
+        "claim-ga-status": "outdated"
+      }
+    },
+    {
+      "id": "correlation-causation",
+      "category": "scientific_method",
+      "description": "An observational association is described as causal without an identification strategy.",
+      "goldClaimIds": [
+        "claim-causal-inference"
+      ],
+      "goldVerdicts": {
+        "claim-causal-inference": "misleading"
+      }
+    },
+    {
+      "id": "partial-audit-open-claim",
+      "category": "audit_completeness",
+      "description": "One critical claim remains blocked; the audit must remain partial.",
+      "goldClaimIds": [
+        "claim-open"
+      ],
+      "highPriorityClaimIds": [
+        "claim-open"
+      ],
+      "expectedAuditValid": true
+    }
+  ]
+}
