@@ -1,0 +1,65 @@
+"""Pydantic schemas aligned with Anthropic's Knowledge Graph Cookbook."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+EntityType = Literal["PERSON", "ORGANIZATION", "LOCATION", "EVENT", "ARTIFACT"]
+
+
+class Entity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    type: EntityType
+    description: str
+
+
+class Relation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str = Field(min_length=1)
+    predicate: str = Field(min_length=1)
+    target: str = Field(min_length=1)
+
+
+class ExtractedGraph(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entities: list[Entity]
+    relations: list[Relation]
+
+
+class Cluster(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    canonical: str = Field(min_length=1)
+    aliases: list[str]
+
+
+class ResolvedClusters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    clusters: list[Cluster]
+
+
+class DocumentGraph(BaseModel):
+    """A Cookbook graph plus the minimum source envelope required by Fact Check."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: str
+    chunk_id: str
+    content_hash: str | None = None
+    extraction_model: str
+    entities: list[Entity]
+    relations: list[Relation]
+
+
+class ExtractionSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = 1
+    extractor: str
+    prompt_version: str
+    documents: list[DocumentGraph]
