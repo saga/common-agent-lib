@@ -12,6 +12,7 @@ from .models import (
     Cluster,
     DocumentGraph,
     Entity,
+    EntityMention,
     EntityType,
     EntityProfile,
     TimeRange,
@@ -38,7 +39,7 @@ from .pipeline import (
 
 __all__ = [
     "CallableGraphAdapter", "ClaudeGraphAdapter", "EntityResolver", "EntitySummarizer", "GraphExtractor",
-    "Cluster", "DocumentGraph", "Entity", "EntityType", "ExtractedGraph",
+    "Cluster", "DocumentGraph", "Entity", "EntityMention", "EntityType", "ExtractedGraph",
     "ExtractionSnapshot", "EntityProfile", "TimeRange", "Relation", "ResolvedClusters",
     "build_graph", "content_sha256", "extract_document", "load_snapshot", "load_graph_json",
     "make_snapshot", "resolve_entity_clusters", "save_snapshot", "save_graph_json",
