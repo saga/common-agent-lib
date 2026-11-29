@@ -293,3 +293,5 @@ export * from './evaluation.js';
 export * from './graph.js';
 
 export * from './workers.js';
+
+export * from './consistency.js';
