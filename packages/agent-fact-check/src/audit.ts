@@ -159,7 +159,7 @@ export type AuditIssueCode =
   | 'credibility_unknown_passage' | 'credibility_missing_actor' | 'credibility_missing_rationale'
   | 'credibility_invalid_dimensions' | 'credibility_missing_evidence'
   | 'entity_identity_missing_actor' | 'entity_identity_missing_source' | 'entity_identity_unknown_passage'
-  | 'work_execution_invalid' | 'unknown_artifact' | 'document_artifact_hash_mismatch'
+  | 'assessment_missing_actor' | 'work_execution_invalid' | 'unknown_artifact' | 'document_artifact_hash_mismatch'
   | 'source_artifact_hash_mismatch' | 'completed_audit_missing_original_artifact';
 
 export interface AuditValidationIssue {
@@ -432,6 +432,10 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   }
 
   for (const assessment of ledger.assessments) {
+    if (ledger.status === 'completed' && (!assessment.actor?.id?.trim() || !assessment.actor?.name?.trim()
+      || (assessment.actor.kind === 'model' && (!assessment.actor.provider || !assessment.actor.model)))) {
+      issue('assessment_missing_actor', 'Completed verification assessments must identify their human, agent, model or rule assessor.', assessment.id, 'assessments.actor');
+    }
     if (!claimIds.has(assessment.claimId)) {
       issue('assessment_unknown_claim', 'Assessment refers to an unknown Claim.', assessment.id, 'assessments.claimId');
     }
