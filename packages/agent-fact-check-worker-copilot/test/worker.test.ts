@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { CopilotFactCheckWorker } from '../src/index.js';
-import type { CopilotAgentRuntime, CopilotCreateSessionConfig } from '@saga/copilot-agent-runtime';
+import type { CopilotFactCheckRuntimePort } from '../src/index.js';
+import type { CopilotClient } from '@github/copilot-sdk';
+type CopilotCreateSessionConfig = Parameters<CopilotClient['createSession']>[0];
 import type { FactCheckWorkItem, ImmutableInputRef } from '@saga/agent-fact-check';
 
 const hash = (value: string) => 'sha256:' + createHash('sha256').update(value).digest('hex');
@@ -27,7 +29,7 @@ function fakeRuntime() {
       return { content: 'verified output', chars: 15, timedOut: false };
     },
     async deleteSession(id: string) { deleted.push(id); },
-  } as unknown as CopilotAgentRuntime;
+  } as unknown as CopilotFactCheckRuntimePort;
   return { runtime, sessions, deleted, prompts };
 }
 
