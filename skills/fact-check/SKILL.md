@@ -60,8 +60,8 @@ For documents with ownership, acquisition, organizational, product-capability, d
 - Keep entity `name`, `type` and source-grounded `description`; keep relation `source`, short verb-phrase `predicate` and `target`.
 - Resolve names after extraction, grouped by entity type, using descriptions as context. Every input name must appear exactly once; preserve omitted names as singleton clusters and fall back to singleton clusters if resolution fails.
 - Build a NetworkX `MultiDiGraph`; preserve edge direction, predicate and source-document/chunk provenance. Do not collapse parallel or conflicting assertions.
-- Serialize only relevant subgraphs for multi-hop reasoning.
-- Treat every extracted edge as a candidate assertion, not a verified fact. Link it to the original Claim and inspected Evidence before using it in a verdict.
+- Serialize only relevant subgraphs for multi-hop reasoning. For high-degree entities, optionally use the Cookbook-style `EntityProfile` summarization over source excerpts and graph neighbors; profiles are navigation context, never evidence.
+- Treat every extracted edge as a candidate assertion, not a verified fact. Link it to the original Claim with `RelationAssertion`, then link inspected passages directly to that relation with `RelationEvidenceLink`; a Claim-level citation does not automatically support every relation extracted from it.
 - Do not infer exact source offsets or quotations from a graph edge. Use the host parser's source map and verify any quote/span against the original text.
 - Keep gold data human-authored; evaluate entity and full relation triples separately, including predicate and direction.
 
