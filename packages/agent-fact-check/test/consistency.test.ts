@@ -5,6 +5,7 @@ import { compareCrossDocumentAssertions, validateConsistencyReview, type Consist
 const base = (id: string, documentId: string, extra: Partial<ConsistencyAssertion> = {}): ConsistencyAssertion => ({
   id, targetKind: 'relation_assertion', targetId: id,
   subject: 'Acme Corp', predicate: 'acquired', object: 'Beta Ltd',
+  sourceAuditId: documentId === 'doc-1' ? 'audit-1' : 'audit-2',
   sourceDocumentId: documentId, sourceQuote: 'Acme acquired Beta.',
   polarity: 'affirmed', scope: 'global', validFrom: '2024-01-01', validTo: '2024-12-31',
   ...extra,
