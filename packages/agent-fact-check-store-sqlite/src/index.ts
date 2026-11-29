@@ -90,7 +90,9 @@ export class SqliteFactCheckStore {
     const uri = pathToFileURL(destination).href;
     const existing = this.db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?').get(input.id) as Record<string, unknown> | undefined;
     if (existing) {
-      if (existing.audit_id !== input.auditId || existing.content_hash !== contentHash || existing.role !== input.role) {
+      if (existing.audit_id !== input.auditId || existing.content_hash !== contentHash || existing.role !== input.role
+        || (existing.media_type ?? null) !== (input.mediaType ?? null)
+        || (existing.version_id ?? null) !== (input.versionId ?? null)) {
         throw new Error('Artifact IDs are immutable and cannot be reused with different audit, role or content.');
       }
       return this.mapArtifact(existing);
@@ -143,7 +145,9 @@ export class SqliteFactCheckStore {
     for (const artifact of ledger.artifacts ?? []) {
       const storedRow = this.db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?').get(artifact.id) as Record<string, unknown> | undefined;
       const stored = storedRow ? this.mapArtifact(storedRow) : undefined;
-      if (!stored || storedRow?.audit_id !== ledger.auditId || stored.contentHash !== artifact.contentHash || stored.role !== artifact.role) {
+      if (!stored || storedRow?.audit_id !== ledger.auditId || stored.contentHash !== artifact.contentHash
+        || stored.role !== artifact.role || stored.uri !== artifact.uri
+        || stored.mediaType !== artifact.mediaType || stored.versionId !== artifact.versionId) {
         throw new Error('Audit references an artifact that is not durably stored or whose metadata differs: ' + artifact.id);
       }
     }
