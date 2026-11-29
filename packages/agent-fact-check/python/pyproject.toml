@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "saga-fact-check-graph"
+version = "0.1.0"
+description = "Anthropic Cookbook-style entity and relation extraction for Fact Check"
+requires-python = ">=3.10"
+dependencies = [
+  "pydantic>=2.7,<3",
+  "networkx>=3.2,<4"
+]
+
+[project.optional-dependencies]
+claude = ["anthropic>=0.50"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
