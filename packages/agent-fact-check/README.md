@@ -8,7 +8,8 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 - Link evidence to claims as supporting, contradicting, qualifying or irrelevant.
 - Store assessments as versionable results with explicit historical/current checking mode.
 - Represent citation checks and deterministic numeric checks.
-- Validate document audit ledgers deterministically: source-to-Claim coverage, research state, citation checks, evidence locators and numeric provenance.\n- Evaluate extraction, verdicts, evidence relations and audit completeness against human-authored cases without inventing a document-wide truth score.
+- Validate document audit ledgers deterministically: source-to-Claim coverage, research state, citation checks, evidence locators and numeric provenance.
+- Evaluate extraction, verdicts, evidence relations and audit completeness against human-authored cases without inventing a document-wide truth score.
 - Calculate common financial/statistical values with explicit tolerances.
 - Track source dependencies so copied reports are not counted as independent evidence.
 
