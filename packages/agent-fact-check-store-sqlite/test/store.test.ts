@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { SqliteFactCheckStore } from '../src/index.js';
+import { compareCrossDocumentAssertions, type ConsistencyReviewRun } from '@saga/agent-fact-check';
 
 function temporaryStore() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'fact-check-store-'));
@@ -96,6 +97,52 @@ test('refuses to persist an invalid ledger', () => {
     const ledger = partialLedger();
     ledger.document.contentHash = '';
     assert.throws(() => store.saveAudit(ledger), /validation failed/);
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('persists consistency review snapshots against exact source audit revisions', () => {
+  const { root, store } = temporaryStore();
+  try {
+    const first = { ...partialLedger(), auditId: 'audit-1' };
+    const second = { ...partialLedger(), auditId: 'audit-2' };
+    const firstRevision = store.saveAudit(first);
+    const secondRevision = store.saveAudit(second);
+    const assertions = [
+      { id: 'r1', targetKind: 'relation_assertion' as const, targetId: 'r1', subject: 'Acme', predicate: 'acquired', object: 'Beta', sourceDocumentId: 'doc-1', sourceQuote: 'Acme acquired Beta.', polarity: 'affirmed' as const },
+      { id: 'r2', targetKind: 'relation_assertion' as const, targetId: 'r2', subject: 'Acme', predicate: 'acquired', object: 'Beta', sourceDocumentId: 'doc-2', sourceQuote: 'Acme did not acquire Beta.', polarity: 'negated' as const },
+    ];
+    const findings = compareCrossDocumentAssertions(assertions);
+    const run: ConsistencyReviewRun = {
+      schemaVersion: 1, reviewId: 'review-1',
+      sourceAuditRevisions: [
+        { auditId: 'audit-1', revision: firstRevision.revision, ledgerHash: firstRevision.ledgerHash },
+        { auditId: 'audit-2', revision: secondRevision.revision, ledgerHash: secondRevision.ledgerHash },
+      ],
+      assertions, findings, resolutions: [], status: 'open',
+      createdAt: '2026-11-29T10:00:00Z', updatedAt: '2026-11-29T10:00:00Z',
+    };
+    const saved = store.saveConsistencyReview(run);
+    assert.equal(saved.revision, 1);
+    assert.equal(store.loadConsistencyReview('review-1')?.findings[0].kind, 'polarity_conflict');
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('rejects consistency review if a referenced source audit revision is absent', () => {
+  const { root, store } = temporaryStore();
+  try {
+    const run: ConsistencyReviewRun = {
+      schemaVersion: 1, reviewId: 'review-missing',
+      sourceAuditRevisions: [{ auditId: 'missing-audit', revision: 1, ledgerHash: 'sha256:missing' }],
+      assertions: [], findings: [], resolutions: [], status: 'open',
+      createdAt: '2026-11-29T10:00:00Z', updatedAt: '2026-11-29T10:00:00Z',
+    };
+    assert.throws(() => store.saveConsistencyReview(run), /missing or changed source audit revision/);
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });
