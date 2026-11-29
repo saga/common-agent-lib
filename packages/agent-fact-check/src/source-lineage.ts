@@ -1,7 +1,12 @@
-import type { EvidenceSource } from './index.js';
+/** Minimal source fields needed to build a provenance graph. */
+export interface EvidenceSourceLineageInput {
+  id: string;
+  derivedFrom: string[];
+  lineageStatus?: 'verified_independent' | 'known_dependent' | 'unknown';
+}
 
 /** Returns known transitive source dependencies; this does not judge source quality. */
-export function findSharedEvidenceAncestors(sources: EvidenceSource[]): Map<string, string[]> {
+export function findSharedEvidenceAncestors(sources: readonly EvidenceSourceLineageInput[]): Map<string, string[]> {
   const byId = new Map(sources.map((source) => [source.id, source]));
   const ancestors = new Map<string, Set<string>>();
   const visit = (id: string, visiting: Set<string>): Set<string> => {
@@ -29,7 +34,7 @@ export interface EvidenceSourceLineage {
 }
 
 /** Build an explicit lineage view. Absence of a known parent is not proof of independence. */
-export function buildEvidenceSourceLineage(sources: EvidenceSource[]): Map<string, EvidenceSourceLineage> {
+export function buildEvidenceSourceLineage(sources: readonly EvidenceSourceLineageInput[]): Map<string, EvidenceSourceLineage> {
   const ancestors = findSharedEvidenceAncestors(sources);
   return new Map(sources.map((source) => {
     const status = source.lineageStatus
