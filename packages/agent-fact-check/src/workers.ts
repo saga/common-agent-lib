@@ -42,6 +42,7 @@ export interface FactCheckWorkerIdentity {
 export interface FactCheckWorkExecution {
   workItemId: string;
   worker: FactCheckWorkerIdentity;
+  sessionId?: string;
   startedAt: string;
   completedAt?: string;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'blocked';
