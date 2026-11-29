@@ -9,7 +9,7 @@ metadata:
 
 Use this workflow to audit a supplied document claim by claim. The goal is not to produce a plausible research summary; it is to establish what each material statement says, what evidence bears on it, and what the evidence does and does not justify.
 
-The workflow is provider-neutral. Use the host's document parser, search tools, source connectors, code execution and persistence. Do not assume a particular model, Agent SDK, browser, search vendor or database.
+The workflow is provider-neutral. Use the host's document parser, search tools, source connectors and code execution; the host chooses persistence policy and may use the package's SQLite adapter for local single-host storage. Do not assume a particular model, Agent SDK, browser, search vendor or database.
 
 ## Operating rules
 
@@ -217,4 +217,4 @@ Read only the relevant reference when needed:
 
 Use `@saga/agent-fact-check` for shared Claim, Evidence, CitationCheck, NumericCheck, VerificationAssessment and coverage contracts, plus deterministic numeric and source-dependency helpers. Build an `AuditLedger` and run `validateAuditLedger` before presenting an audit as complete. A validation failure keeps the audit partial and must be surfaced with its issue codes; do not let the Agent waive structural failures. For regression testing, compare Agent observations against human-authored cases with `evaluateFactCheckCases`; never tune against the same generated outputs used as the gold dataset.
 
-The host application remains responsible for parsing, OCR, extraction models, search and fetch tools, domain APIs, orchestration, retries, persistence, permissions, review UI and audit retention. Do not add provider-specific runtime dependencies to the domain package.
+The host application remains responsible for parsing, OCR, extraction models, search and fetch tools, domain APIs, orchestration, retries, persistence policy, permissions, review UI and audit retention. The single `@saga/agent-fact-check` package includes optional-use SQLite storage and Copilot Worker adapters in separate modules. Keep provider-specific imports out of the domain modules; use the Copilot adapter only when the host runs Copilot sessions.
