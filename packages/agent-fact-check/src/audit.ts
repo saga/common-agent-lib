@@ -104,7 +104,7 @@ export type AuditIssueCode =
   | 'citation_identity_unresolved' | 'citation_locator_unverified'
   | 'citation_support_without_passage' | 'numeric_check_without_claim'
   | 'numeric_check_missing_inputs' | 'numeric_check_invalid' | 'numeric_check_result_mismatch'
-  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp'\n  | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_passage_not_linked' | 'assessment_without_evidence'\n  | 'conflicting_evidence_missing_both_sides';
+  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp' | 'completed_audit_has_unreadable_blocks'\n  | 'missing_block_locator' | 'missing_claim_source_text' | 'no_evidence_without_search'\n  | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_passage_not_linked' | 'assessment_without_evidence'\n  | 'conflicting_evidence_missing_both_sides';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -313,7 +313,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
   if (ledger.status === 'completed' && openClaims.length > 0) {
     issue('completed_audit_has_open_claims', 'An audit cannot be completed while Claim research remains open.', ledger.auditId, 'status');
   }
-  if (ledger.status === 'completed' && !ledger.completedAt) {
+  if (ledger.status === 'completed' && ledger.blocks.some((x) => x.disposition === 'unreadable')) {\n    issue('completed_audit_has_unreadable_blocks', 'An audit with unreadable document blocks cannot be marked completed.', ledger.auditId, 'blocks');\n  }\n  if (ledger.status === 'completed' && !ledger.completedAt) {
     issue('completed_audit_missing_timestamp', 'Completed audit requires completedAt.', ledger.auditId, 'completedAt');
   }
 
