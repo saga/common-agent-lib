@@ -52,6 +52,12 @@ class DocumentGraph(BaseModel):
     chunk_id: str
     content_hash: str | None = None
     extraction_model: str
+    provider: str | None = None
+    model_version: str | None = None
+    prompt_version: str | None = None
+    extraction_run_id: str | None = None
+    task_id: str | None = None
+    worker_id: str | None = None
     claim_ids: list[str] = Field(default_factory=list)
     source_location: dict[str, str | int] | None = None
     source_quote: str | None = None
@@ -65,6 +71,8 @@ class ExtractionSnapshot(BaseModel):
     schema_version: Literal[1] = 1
     extractor: str
     prompt_version: str
+    run_id: str | None = None
+    created_at: str | None = None
     documents: list[DocumentGraph]
 
 class TimeRange(BaseModel):
