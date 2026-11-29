@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import type { AuditArtifactReference, AuditLedger } from '@saga/agent-fact-check';
-import { validateAuditLedger } from '@saga/agent-fact-check';
+import type { AuditArtifactReference, AuditLedger, ConsistencyReviewRun } from '@saga/agent-fact-check';
+import { validateAuditLedger, validateConsistencyReview } from '@saga/agent-fact-check';
 
 export interface SqliteFactCheckStoreOptions {
   filename: string;
@@ -53,7 +53,9 @@ export class SqliteFactCheckStore {
       'CREATE TABLE IF NOT EXISTS audit_revisions (audit_id TEXT NOT NULL, revision INTEGER NOT NULL, ledger_json TEXT NOT NULL, ledger_hash TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(audit_id, revision), FOREIGN KEY(audit_id) REFERENCES audits(audit_id));' +
       'CREATE INDEX IF NOT EXISTS audit_revisions_created ON audit_revisions(audit_id, created_at DESC);' +
       'CREATE TABLE IF NOT EXISTS artifacts (artifact_id TEXT PRIMARY KEY, audit_id TEXT NOT NULL, role TEXT NOT NULL, content_hash TEXT NOT NULL, uri TEXT NOT NULL, captured_at TEXT NOT NULL, media_type TEXT, version_id TEXT, relative_path TEXT NOT NULL, FOREIGN KEY(audit_id) REFERENCES audits(audit_id));' +
-      'CREATE INDEX IF NOT EXISTS artifacts_audit ON artifacts(audit_id, role);'
+      'CREATE INDEX IF NOT EXISTS artifacts_audit ON artifacts(audit_id, role);' +
+      'CREATE TABLE IF NOT EXISTS consistency_reviews (review_id TEXT PRIMARY KEY, latest_revision INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);' +
+      'CREATE TABLE IF NOT EXISTS consistency_review_revisions (review_id TEXT NOT NULL, revision INTEGER NOT NULL, review_json TEXT NOT NULL, review_hash TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(review_id, revision), FOREIGN KEY(review_id) REFERENCES consistency_reviews(review_id));'
     );
   }
 
@@ -184,6 +186,56 @@ export class SqliteFactCheckStore {
     this.assertOpen();
     return (this.db.prepare('SELECT revision, ledger_hash, created_at FROM audit_revisions WHERE audit_id = ? ORDER BY revision ASC').all(auditId) as Record<string, unknown>[])
       .map((row) => ({ auditId, revision: Number(row.revision), ledgerHash: String(row.ledger_hash), createdAt: String(row.created_at) }));
+  }
+
+  saveConsistencyReview(run: ConsistencyReviewRun): StoredAuditRevision {
+    this.assertOpen();
+    const issues = validateConsistencyReview(run);
+    if (issues.length) throw new TypeError('Consistency review validation failed: ' + issues.join(', '));
+    for (const source of run.sourceAuditRevisions) {
+      const row = this.db.prepare('SELECT ledger_hash FROM audit_revisions WHERE audit_id = ? AND revision = ?').get(source.auditId, source.revision) as Record<string, unknown> | undefined;
+      if (!row || row.ledger_hash !== source.ledgerHash) {
+        throw new Error('Consistency review references a missing or changed source audit revision: ' + source.auditId + ':' + source.revision);
+      }
+    }
+    const json = JSON.stringify(run);
+    const ledgerHash = sha256(json);
+    const createdAt = new Date().toISOString();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db.prepare('SELECT latest_revision FROM consistency_reviews WHERE review_id = ?').get(run.reviewId) as Record<string, unknown> | undefined;
+      const revision = Number(existing?.latest_revision ?? 0) + 1;
+      if (existing) {
+        this.db.prepare('UPDATE consistency_reviews SET latest_revision = ?, updated_at = ? WHERE review_id = ?').run(revision, createdAt, run.reviewId);
+      } else {
+        this.db.prepare('INSERT INTO consistency_reviews(review_id,latest_revision,created_at,updated_at) VALUES(?,?,?,?)').run(run.reviewId, revision, createdAt, createdAt);
+      }
+      this.db.prepare('INSERT INTO consistency_review_revisions(review_id,revision,review_json,review_hash,created_at) VALUES(?,?,?,?,?)')
+        .run(run.reviewId, revision, json, ledgerHash, createdAt);
+      this.db.exec('COMMIT');
+      return { auditId: run.reviewId, revision, ledgerHash, createdAt };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  loadConsistencyReview(reviewId: string, revision?: number): ConsistencyReviewRun | undefined {
+    this.assertOpen();
+    const row = revision === undefined
+      ? this.db.prepare('SELECT review_json, review_hash FROM consistency_review_revisions WHERE review_id = ? ORDER BY revision DESC LIMIT 1').get(reviewId)
+      : this.db.prepare('SELECT review_json, review_hash FROM consistency_review_revisions WHERE review_id = ? AND revision = ?').get(reviewId, revision);
+    const record = row as Record<string, unknown> | undefined;
+    if (!record) return undefined;
+    const json = String(record.review_json);
+    if (sha256(json) !== record.review_hash) throw new Error('Consistency review integrity check failed: ' + reviewId);
+    return JSON.parse(json) as ConsistencyReviewRun;
+  }
+
+  listConsistencyReviewRevisions(reviewId: string): StoredAuditRevision[] {
+    this.assertOpen();
+    return (this.db.prepare('SELECT revision, review_hash, created_at FROM consistency_review_revisions WHERE review_id = ? ORDER BY revision ASC').all(reviewId) as Record<string, unknown>[])
+      .map((row) => ({ auditId: reviewId, revision: Number(row.revision), ledgerHash: String(row.review_hash), createdAt: String(row.created_at) }));
   }
 
   close(): void {
