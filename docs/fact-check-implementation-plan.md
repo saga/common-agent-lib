@@ -1,12 +1,13 @@
 # Fact Check：评估、实体关系抽取与验证实施计划
 
-**状态：** Audit Ledger Validator 已实现；Evaluation 初始版本已实现；Anthropic 风格 Python 图抽取第一阶段已提交，待执行环境验证及 Audit Ledger 深度集成。  
+**状态：** Audit Ledger / Evaluation / Anthropic 风格图抽取已实现；SQLite Artifact + Ledger Repository、Copilot fresh-session Worker adapter、Relation Verification 和 Cross-document Consistency 第一阶段已提交，待 CI 验证及宿主编排集成。  
 **范围：** `@saga/agent-fact-check`、Fact Check Skill、Python 抽取工具、测试数据与验证脚本。
 
 ## 重要架构决策
 
 - [ADR 0017：采用 Anthropic Cookbook 的实体关系抽取流程](adr/0017-fact-check-entity-relation-extraction.md)。
 - [ADR 0018：来源溯源、可信度评级与隔离 Sub-agent](adr/0018-fact-check-provenance-credibility-and-workers.md)。
+- [ADR 0019：持久化、关系级核查与跨文档一致性](adr/0019-fact-check-persistence-relations-and-consistency.md)。
 - [可信度评级规则 v1.0](fact-check-credibility-rubric.md)。
 - 先采用 Python + Pydantic + NetworkX + JSON；不引入 SQLite/Neo4j。
 - Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。
@@ -86,9 +87,13 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] Python NetworkX JSON → TypeScript Audit Ledger assertion 转换函数。
 - [x] Audit Ledger Validator 检查关系端点、Claim 引用、source document 一致性和 quote 可追溯性。
 - [x] Audit Ledger 增加 `RelationEvidenceLink`，将 supports / contradicts / qualifies / irrelevant passage 关联到具体关系断言，并校验 assertion 与 inspected passage 引用。
-- [ ] 通过 canonical graph 发现跨文档重复关系、方向冲突、时间冲突和范围冲突。
-- [ ] 对关系冲突生成待核查项，不自动覆盖旧关系或直接判真伪。
-- [ ] 增加跨文档 relation consistency Gold Set 和回归评估。
+- [x] RelationAuditRecord / RelationVerificationAssessment：关系独立研究状态、Verdict、Evidence Passage、Assessor 和时间；完成 Audit 不允许遗留未核查关系。
+- [x] 对关系 Verdict 校验 Evidence Link：supported 必须有 supports，contradicted 必须有 contradicts；unverifiable 必须有关系级 support/independent search。
+- [x] Cross-document consistency：对已 canonicalize 的 Subject + Predicate 候选分组，确定性比较 polarity、数值、单位、时间、period、scope 和 source lineage。
+- [x] 将 corroboration、polarity/numeric conflict、temporal/scope difference、shared upstream source 和 incomplete context 区分为不同 finding；finding 只生成待复核项，不自动裁决真伪。
+- [x] ConsistencyReviewRun 保存源 Audit revision、Assertion snapshot、finding 和带 assessor 的 resolution；SQLite Repository 校验源 revision Hash 与文档归属。
+- [ ] 增加真实跨文档 Gold Set；覆盖语义相似但表述不同、实体消歧错误、谓词同义/反义、时间窗口、分母和币种换算。
+- [ ] 宿主负责向比较器提供稳定 canonical entity IDs、规范化 predicate、单位换算规则和来源上游 lineage；当前 comparator 不做语义推断或汇率换算。
 
 ### P4 — Provenance、Credibility 与隔离 Sub-agent
 
@@ -102,18 +107,21 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] 通用 Sub-agent Work Plan：按 document chunk、Claim、Relation、Entity 分配独立任务；冻结输入及 hash，默认不暴露 sibling outputs，不共享可变 context。
 - [x] Worker execution provenance：worker、provider/model/prompt/skill/runtime、输入 hash、输出引用、时间和状态。
 - [x] Python 图节点 mention 和关系 edge 保存 document/chunk/content hash、Claim、source location/quote、extraction run、task、worker、model 与 prompt lineage；实体 surface form 通过代码匹配原文并保存 chunk-relative exact character spans。
-- [ ] 宿主 runtime 实际启动隔离 worker，并将 WorkExecution 和 Audit Ledger 写入持久化存储；本 package 只定义契约和校验，不假装已执行 sub-agent。
+- [x] `@saga/agent-fact-check-worker-copilot`：每个 WorkItem 创建全新 Copilot Session，校验输入 Hash，保存模型/Prompt/Runtime 身份和输出 Artifact 引用，完成后关闭 Session。
+- [ ] 宿主集成 Worker scheduler、失败重试、输入 Resolver、Prompt Builder、权限策略和 Reducer；将 WorkExecution 写回 Audit Ledger 并调用 SQLite Repository。
 - [ ] 增加不同 Agent/模型间的评级一致性、校准数据与人工复核流程。
 - [ ] 对关系冲突和 Entity over-merge 建立人工复核队列。
 
 **验收边界：** 领域契约、Rubric、Python lineage 字段和基础测试已提交；GitHub Actions 仍需执行。Sub-agent 的真实上下文隔离必须由宿主 runtime 实现，不能仅靠 prompt 或 TypeScript 类型保证。
 
-### P4 — 持久化扩展（按需）
+### P5 — 持久化扩展
 
-- [ ] 只有在需要跨进程保存、增量更新、共享图查询或大规模图服务时才增加 Repository。
-- [ ] 优先评估 SQLite 作为单机嵌入式持久化；需要并发写入、多用户共享或服务端部署时再评估 PostgreSQL adjacency tables。
-- [ ] Neo4j / Neptune 不是默认依赖，只有多跳遍历规模和查询负载证明有必要时才采用。
-- [ ] JSON 继续作为可移植快照、Gold Set 和交换格式。
+- [x] `@saga/agent-fact-check-store-sqlite`：Node `node:sqlite` 保存 Audit 元数据和 append-only revision；文件系统按 SHA-256 内容寻址保存不可变 Artifact。
+- [x] `saveAudit()` 先运行 `validateAuditLedger()`，再验证 Artifact 是否已持久化且 Hash / Role 一致。
+- [x] ConsistencyReviewRun 独立版本化保存，并 pin 到具体 Audit revision / Hash；拒绝源 revision 缺失或文档归属不匹配。
+- [ ] 增加 Artifact 恢复/备份、保留策略、损坏巡检和并发写入压力测试。
+- [ ] 需要多主机并发写入或共享服务时，新增 PostgreSQL Repository adapter；不改变领域契约。
+- [x] JSON 继续作为可移植快照、Gold Set 和交换格式。
 
 ## 技术边界
 
