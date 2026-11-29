@@ -141,8 +141,9 @@ export class SqliteFactCheckStore {
       throw new TypeError('Audit Ledger validation failed: ' + validation.issues.map((x) => x.code + ':' + x.entityId).join(', '));
     }
     for (const artifact of ledger.artifacts ?? []) {
-      const stored = this.getArtifactReference(artifact.id);
-      if (!stored || stored.contentHash !== artifact.contentHash || stored.role !== artifact.role) {
+      const storedRow = this.db.prepare('SELECT * FROM artifacts WHERE artifact_id = ?').get(artifact.id) as Record<string, unknown> | undefined;
+      const stored = storedRow ? this.mapArtifact(storedRow) : undefined;
+      if (!stored || storedRow?.audit_id !== ledger.auditId || stored.contentHash !== artifact.contentHash || stored.role !== artifact.role) {
         throw new Error('Audit references an artifact that is not durably stored or whose metadata differs: ' + artifact.id);
       }
     }
