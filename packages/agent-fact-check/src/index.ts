@@ -151,6 +151,7 @@ export interface EntityIdentityAssessment {
   entityType: string;
   aliases: string[];
   sourceMentionRefs: string[];
+  graphArtifactId: string;
   status: 'resolved' | 'ambiguous' | 'rejected';
   rationale: string;
   actor: AssessmentActor;
