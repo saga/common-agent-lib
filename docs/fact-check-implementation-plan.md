@@ -80,9 +80,10 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 
 ### P3 — Fact Check 关系核查集成
 
-- [ ] 将原始 Claim 映射到 Entity / Relation / Fact assertions。
-- [ ] 对关系 assertion 保留原文 quote/span 和 source document。
-- [ ] 将 Evidence Ledger 中的 supports / contradicts / qualifies 关联到 Claim 或关系 assertion。
+- [x] TypeScript `RelationAssertion` 契约：关系方向、predicate、source document/chunk、Claim IDs、原文 quote 和 source location。
+- [x] Python NetworkX JSON → TypeScript Audit Ledger assertion 转换函数。
+- [x] Audit Ledger Validator 检查关系端点、Claim 引用、source document 一致性和 quote 可追溯性。
+- [ ] 将 supports / contradicts / qualifies Evidence Links 关联到关系断言，而不只关联到 Claim。
 - [ ] 通过 canonical graph 发现跨文档重复关系、方向冲突、时间冲突和范围冲突。
 - [ ] 对关系冲突生成待核查项，不自动覆盖旧关系或直接判真伪。
 - [ ] 增加跨文档 relation consistency Gold Set 和回归评估。
