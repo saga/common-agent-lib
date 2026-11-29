@@ -12,6 +12,17 @@ Provider-neutral domain contracts and deterministic helpers for checking factual
 - Calculate common financial/statistical values with explicit tolerances.
 - Track source dependencies so copied reports are not counted as independent evidence.
 
+## Fact-check Skill
+
+The reusable agent workflow is maintained at [skills/fact-check/SKILL.md](../../skills/fact-check/SKILL.md). It follows the portable Agent Skills structure used by OpenAI and Anthropic, with domain references loaded only when relevant:
+
+- Financial and market research
+- Scientific papers and empirical studies
+- Technology reports and benchmarks
+- Evidence assessment and report format
+
+The Skill defines the investigation procedure; this package supplies the stable data contracts and deterministic helpers. Neither depends on the other at runtime.
+
 ## Minimal usage
 
 ~~~ts
