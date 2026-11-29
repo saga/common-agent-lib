@@ -68,9 +68,9 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 - [x] 按 Entity Type 执行 LLM cluster resolution；验证 cluster 覆盖，漏项补 singleton，异常回退不丢节点。
 - [x] alias-to-canonical 映射和 NetworkX MultiDiGraph，保留方向、predicate、source document 和 chunk。
 - [x] Cookbook 风格 hub-node summarization：`EntityProfile`、`TimeRange`，结合来源文档 excerpts 和图邻居关系生成 profile，并记录 profile 来源文档。
-- [x] 相关子图序列化、JSON snapshot 保存/加载。
+- [x] 相关子图序列化；raw extraction snapshot 与 canonical MultiDiGraph 均支持 JSON 保存/加载。
 - [x] 初始 gold-set evaluator：Entity、完整 Relation Triple、endpoint/direction 和 predicate 指标。
-- [x] 单元测试覆盖基本构图、漏项回退、失败回退、端点校验、方向保留、JSON round-trip、摘要上下文和方向错误评估。
+- [x] 单元测试覆盖基本构图、漏项回退、失败回退、端点校验、方向保留、resolver canonical 名称、Claim/source provenance、raw snapshot 与 graph JSON round-trip、摘要上下文、adapter 契约和方向错误评估。
 - [ ] 增加 over-merge/under-merge 的人工 gold cases、真实文档样本和 Evidence Span 测试。
 - [ ] 将原始 Relation Assertion 映射到现有 Claim、Evidence Ledger，验证关系原文位置与支持/反驳证据。
 
