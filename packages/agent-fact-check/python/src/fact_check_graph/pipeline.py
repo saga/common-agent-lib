@@ -12,6 +12,7 @@ from .models import (
     Cluster,
     DocumentGraph,
     Entity,
+    EntityProfile,
     EntityType,
     ExtractionSnapshot,
     ExtractedGraph,
