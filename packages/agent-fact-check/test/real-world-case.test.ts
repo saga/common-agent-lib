@@ -15,9 +15,9 @@ test('real-world Shanghai AI-cause claim completes with role disambiguation and 
   assert.equal(ledger.credibilityRatings?.[0]?.level, 'insufficient');
 });
 
-test('does not complete causal verification without relation-specific independent research', () => {
+test('does not complete causal verification without a relation-specific support search', () => {
   const { ledger } = createShanghaiAiClaimCase();
-  ledger.searches = ledger.searches.filter((x) => x.id !== 'search-relation-independent');
+  ledger.searches = ledger.searches.filter((x) => x.id !== 'search-claim-ambiguity');
   const result = validateAuditLedger(ledger);
   assert.ok(result.issues.some((x) => x.code === 'relation_no_evidence_without_search'));
 });

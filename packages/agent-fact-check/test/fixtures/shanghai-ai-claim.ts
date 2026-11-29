@@ -72,32 +72,23 @@ export function createShanghaiAiClaimCase(input: {
       claimId: 'claim-ai-cause', blockIds: ['block-1'], status: 'completed', counterEvidenceSearchRequired: true,
     }],
     searches: [{
-      id: 'search-mayor-support', claimIds: ['claim-mayor-role'], query: '上海市长 陈吉宁 接受调查 职务',
-      surface: 'official-government-and-news', intent: 'support', searchedAt: capturedAt, status: 'completed',
+      id: 'search-claim-ambiguity', claimIds: ['claim-mayor-role', 'claim-ai-cause'],
+      relationIds: [relationId],
+      query: '“上海市长落马是因为人工智能” 上海市长 落马 人工智能 传言 核实',
+      surface: 'web-search', intent: 'support', searchedAt: capturedAt, status: 'completed',
     }, {
-      id: 'search-mayor-counter', claimIds: ['claim-mayor-role'], query: '朱忠明 上海市长 陈吉宁 上海市委书记',
+      id: 'search-current-official', claimIds: ['claim-mayor-role', 'claim-ai-cause'],
+      relationIds: [relationId],
+      query: 'site:ccdi.gov.cn 陈吉宁 接受审查调查 2026年11月24日 上海市委书记',
       surface: 'official-government', intent: 'counter', searchedAt: capturedAt, status: 'completed',
     }, {
-      id: 'search-cause-support', claimIds: ['claim-ai-cause'], query: '陈吉宁 人工智能 导致 调查',
-      surface: 'official-government-and-news', intent: 'support', searchedAt: capturedAt, status: 'completed',
-    }, {
-      id: 'search-cause-counter', claimIds: ['claim-ai-cause'], query: '陈吉宁 接受调查 官方通报 调查原因',
+      id: 'search-mayor-office', claimIds: ['claim-mayor-role'],
+      query: 'site:shanghai.gov.cn 朱忠明 上海市市长 2026 11月 陈吉宁 调查',
       surface: 'official-government', intent: 'counter', searchedAt: capturedAt, status: 'completed',
     }, {
-      id: 'search-cause-independent', claimIds: ['claim-ai-cause'], query: 'Chen Jining investigation cause AI November 2026',
-      surface: 'independent-news', intent: 'independent', searchedAt: capturedAt, status: 'completed',
-    }, {
-      id: 'search-relation-support', claimIds: ['claim-ai-cause'], relationIds: [relationId],
-      query: '人工智能导致陈吉宁接受调查 证据', surface: 'official-government-and-news',
-      intent: 'support', searchedAt: capturedAt, status: 'completed',
-    }, {
-      id: 'search-relation-counter', claimIds: ['claim-ai-cause'], relationIds: [relationId],
-      query: '陈吉宁接受调查 官方调查通报 原因', surface: 'official-government',
-      intent: 'counter', searchedAt: capturedAt, status: 'completed',
-    }, {
-      id: 'search-relation-independent', claimIds: ['claim-ai-cause'], relationIds: [relationId],
-      query: 'Chen Jining AI investigation causal evidence', surface: 'independent-news',
-      intent: 'independent', searchedAt: capturedAt, status: 'completed',
+      id: 'search-historical-case', claimIds: ['claim-mayor-role'],
+      query: '上海市长 陈良宇 落马 案件 原因 官方 调查 2006',
+      surface: 'official-government', intent: 'independent', searchedAt: capturedAt, status: 'completed',
     }],
     sources: [{
       id: 'source-ccdi', title: '陈吉宁涉嫌严重违纪违法正接受中央纪委国家监委审查调查',
@@ -162,7 +153,7 @@ export function createShanghaiAiClaimCase(input: {
     relationAuditRecords: [{
       relationAssertionId: relationId, status: 'no_relevant_evidence',
       statusReason: 'Searches found no reliable evidence connecting AI to the investigation.',
-      independentSearchRequired: true, counterSearchRequired: true,
+      counterSearchRequired: true,
     }],
     relationAssessments: [{
       id: 'relation-assessment-ai-cause', relationAssertionId: relationId, verdict: 'unverifiable',
@@ -186,7 +177,7 @@ export function createShanghaiAiClaimCase(input: {
       },
       rationale: 'The available high-quality official source confirms the investigation but does not support the claimed AI cause. Evidence strength for this causal relation is insufficient.',
       supportingPassageIds: [], contradictingPassageIds: [],
-      searchRecordIds: ['search-relation-support', 'search-relation-counter', 'search-relation-independent'],
+      searchRecordIds: ['search-claim-ambiguity', 'search-current-official'],
       actor, assessedAt: capturedAt, rubricVersion: 'fact-check-credibility-v1',
       interpretation: 'evidence_strength_not_truth_probability',
     }],
