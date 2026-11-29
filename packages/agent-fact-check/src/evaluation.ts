@@ -119,9 +119,20 @@ export function evaluateFactCheckCases(
 ): EvaluationReport {
   const failures: EvaluationReport['failures'] = [];
   const observationMap = new Map<string, FactCheckEvaluationObservation>();
+  const caseIds = new Set<string>();
+  for (const item of cases) {
+    if (caseIds.has(item.id)) {
+      failures.push({ caseId: item.id, category: item.category, check: 'duplicate_case', expected: 'unique case ID', actual: 'duplicate' });
+    }
+    caseIds.add(item.id);
+  }
   for (const observation of observations) {
+    const category = cases.find((x) => x.id === observation.caseId)?.category ?? 'audit_completeness';
+    if (!caseIds.has(observation.caseId)) {
+      failures.push({ caseId: observation.caseId, category, check: 'unknown_observation', expected: 'known case ID', actual: 'unknown' });
+    }
     if (observationMap.has(observation.caseId)) {
-      failures.push({ caseId: observation.caseId, category: cases.find((x) => x.id === observation.caseId)?.category ?? 'audit_completeness', check: 'duplicate_observation', expected: 'one observation', actual: 'duplicate' });
+      failures.push({ caseId: observation.caseId, category, check: 'duplicate_observation', expected: 'one observation', actual: 'duplicate' });
     }
     observationMap.set(observation.caseId, observation);
   }
