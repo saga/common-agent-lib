@@ -29,11 +29,11 @@
 
 ### P1 — Evaluation Dataset 与评估 Runner
 
-- [x] 建立初始版本化 JSON 测试集，覆盖 citation、claim-support、extraction、numeric、lineage、temporal、scientific-method、audit-completeness；仍需扩充人工复核的真实来源快照。
+- [x] 建立初始版本化 JSON 测试集，覆盖 citation、claim-support、extraction、numeric、counter-evidence、lineage、temporal、scientific-method、audit-completeness；仍需扩充人工复核的真实来源快照。
 - [ ] 每个 Case 保存输入片段、gold Claims、gold Evidence/locators、预期机械检查和人工标注说明；不把搜索快照或模型输出当作唯一真值。
 - [x] 提供 Evaluation Case/Observation 契约、TS 离线指标函数和 CLI Runner。
 - [x] 计算 Claim extraction precision/recall、citation state accuracy、evidence relation accuracy、verdict accuracy、high-priority omission rate 和 audit-validation accuracy。
-- [ ] 对“来源真实但不支持 Claim”“Bot Wall”“二手来源重复转载”“过期产品状态”“百分比/百分点混淆”等高价值反例设置回归用例。
+- [x] 初始回归用例覆盖“来源真实但不支持 Claim”“Bot Wall”“反面证据缺失”“二手来源重复转载”“过期产品状态”“百分比/百分点混淆”等高价值反例；仍需加入可复核的真实文档与证据快照。
 - [ ] Python 可用于构造/清洗数据集和科学统计；最终测试入口保持 npm/Node 可执行。
 
 **验收：** 一条命令运行离线评估；输出各类别分项指标和失败 Case ID；没有无定义分母的综合 Truth Score。
