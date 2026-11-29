@@ -10,6 +10,12 @@ export interface SerializedGraphEdge {
   target: string;
   key: string;
   predicate: string;
+  polarity?: 'affirmed' | 'negated';
+  value?: number;
+  unit?: string;
+  valid_from?: string;
+  valid_to?: string;
+  scope?: string;
   source_document: string;
   chunk_id: string;
   claim_ids?: string[];
@@ -61,6 +67,12 @@ export function relationAssertionsFromGraph(
       subject: edge.source,
       predicate: edge.predicate,
       object: edge.target,
+      ...(edge.polarity ? { polarity: edge.polarity } : {}),
+      ...(edge.value !== undefined ? { value: edge.value } : {}),
+      ...(edge.unit ? { unit: edge.unit } : {}),
+      ...(edge.valid_from ? { validFrom: edge.valid_from } : {}),
+      ...(edge.valid_to ? { validTo: edge.valid_to } : {}),
+      ...(edge.scope ? { scope: edge.scope } : {}),
       sourceDocumentId: edge.source_document,
       chunkId: edge.chunk_id,
       claimIds: edge.claim_ids ?? [],
