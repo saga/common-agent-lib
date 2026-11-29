@@ -43,6 +43,18 @@ class ResolvedClusters(BaseModel):
     clusters: list[Cluster]
 
 
+class EntityMention(BaseModel):
+    """Deterministic exact-string mention span within one supplied chunk."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    entity_name: str
+    start_char: int
+    end_char: int
+    quote: str
+
+
 class DocumentGraph(BaseModel):
     """A Cookbook graph plus the minimum source envelope required by Fact Check."""
 
@@ -61,6 +73,7 @@ class DocumentGraph(BaseModel):
     claim_ids: list[str] = Field(default_factory=list)
     source_location: dict[str, str | int] | None = None
     source_quote: str | None = None
+    entity_mentions: list[EntityMention] = Field(default_factory=list)
     entities: list[Entity]
     relations: list[Relation]
 
