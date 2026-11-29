@@ -2,6 +2,7 @@ export type FactCheckWorkKind =
   | 'document_chunk_extract'
   | 'claim_verify'
   | 'relation_verify'
+  | 'consistency_review'
   | 'entity_resolve'
   | 'entity_profile';
 
