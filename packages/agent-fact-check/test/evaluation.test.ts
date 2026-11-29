@@ -78,3 +78,46 @@ test('flags observations that do not belong to the evaluation dataset', () => {
   }]);
   assert.ok(report.failures.some((x) => x.check === 'unknown_observation'));
 });
+
+
+test('scores reasoning issue detection and penalizes false-positive fallacy labels', () => {
+  const reasoningCases: FactCheckEvaluationCase[] = [{
+    id: 'causal-overreach',
+    category: 'reasoning_audit',
+    description: 'A before/after comparison is used as proof of causation.',
+    goldClaimIds: ['claim-cause'],
+    goldReasoningIssues: {
+      'claim-cause:false_cause': 'substantiated',
+    },
+  }, {
+    id: 'valid-limited-claim',
+    category: 'reasoning_audit',
+    description: 'A source reports an association and the report keeps the wording correlational.',
+    goldClaimIds: ['claim-association'],
+    goldReasoningIssues: {},
+  }];
+  const report = evaluateFactCheckCases(reasoningCases, [{
+    caseId: 'causal-overreach',
+    predictedClaimIds: ['claim-cause'],
+    predictedReasoningIssues: {
+      'claim-cause:false_cause': 'substantiated',
+    },
+  }, {
+    caseId: 'valid-limited-claim',
+    predictedClaimIds: ['claim-association'],
+    predictedReasoningIssues: {
+      'claim-association:false_cause': 'suspected',
+    },
+  }]);
+  assert.equal(report.overall.reasoningIssueDetection.precision.value, 0.5);
+  assert.equal(report.overall.reasoningIssueDetection.recall.value, 1);
+  assert.equal(report.overall.reasoningIssueDetection.f1, 2 / 3);
+  assert.ok(report.failures.some((item) => item.check === 'reasoning_issue_false_positive:claim-association:false_cause'));
+});
+
+test('does not invent reasoning issue metrics when the case does not evaluate them', () => {
+  const report = evaluateFactCheckCases(cases, []);
+  assert.equal(report.overall.reasoningIssueDetection.precision.value, null);
+  assert.equal(report.overall.reasoningIssueDetection.recall.value, null);
+  assert.equal(report.overall.reasoningIssueDetection.f1, null);
+});

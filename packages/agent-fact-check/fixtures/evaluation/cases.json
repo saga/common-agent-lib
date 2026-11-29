@@ -175,6 +175,29 @@
         "passage-nonpaired-benchmark": "irrelevant"
       },
       "expectedAuditValid": false
+    },
+    {
+      "id": "reasoning-causal-overreach",
+      "category": "reasoning_audit",
+      "description": "A before/after comparison is presented as evidence that a policy caused the observed change, without a counterfactual or control group.",
+      "goldClaimIds": [
+        "claim-policy-effect"
+      ],
+      "highPriorityClaimIds": [
+        "claim-policy-effect"
+      ],
+      "goldReasoningIssues": {
+        "claim-policy-effect:false_cause": "substantiated"
+      }
+    },
+    {
+      "id": "reasoning-valid-correlation",
+      "category": "reasoning_audit",
+      "description": "A report accurately describes an observed correlation and limits the conclusion to association rather than causation.",
+      "goldClaimIds": [
+        "claim-observed-association"
+      ],
+      "goldReasoningIssues": {}
     }
   ]
 }

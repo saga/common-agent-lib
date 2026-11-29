@@ -1,7 +1,7 @@
 export type EvaluationCategory =
   | 'citation' | 'claim_support' | 'extraction' | 'numeric'
   | 'counter_evidence' | 'source_lineage' | 'temporal'
-  | 'scientific_method' | 'audit_completeness' | 'comparative_decision';
+  | 'scientific_method' | 'audit_completeness' | 'comparative_decision' | 'reasoning_audit';
 
 export interface FactCheckEvaluationCase {
   id: string;
@@ -12,6 +12,8 @@ export interface FactCheckEvaluationCase {
   goldVerdicts?: Record<string, string>;
   goldEvidenceRelations?: Record<string, string>;
   goldCitationStates?: Record<string, string>;
+  /** Stable key: <claimId>:<reasoningIssueKind>; value is the final issue status. */
+  goldReasoningIssues?: Record<string, string>;
   expectedAuditValid?: boolean;
 }
 export interface FactCheckEvaluationObservation {
@@ -20,6 +22,8 @@ export interface FactCheckEvaluationObservation {
   predictedVerdicts?: Record<string, string>;
   predictedEvidenceRelations?: Record<string, string>;
   predictedCitationStates?: Record<string, string>;
+  /** Same stable <claimId>:<reasoningIssueKind> key used by the gold case. */
+  predictedReasoningIssues?: Record<string, string>;
   auditValid?: boolean;
 }
 export interface RatioMetric {
@@ -33,6 +37,7 @@ export interface EvaluationMetrics {
   verdictAccuracy: RatioMetric;
   evidenceRelationAccuracy: RatioMetric;
   citationStateAccuracy: RatioMetric;
+  reasoningIssueDetection: { precision: RatioMetric; recall: RatioMetric; f1: number | null };
   auditValidationAccuracy: RatioMetric;
   caseCount: number;
 }
@@ -60,6 +65,7 @@ function evaluateGroup(
   let verdictCorrect = 0, verdictTotal = 0;
   let relationCorrect = 0, relationTotal = 0;
   let citationCorrect = 0, citationTotal = 0;
+  let reasoningCorrect = 0, reasoningPredicted = 0, reasoningGold = 0;
   let auditCorrect = 0, auditTotal = 0;
   for (const item of cases) {
     const actual = observations.get(item.id);
@@ -71,6 +77,7 @@ function evaluateGroup(
       verdictTotal += Object.keys(item.goldVerdicts ?? {}).length;
       relationTotal += Object.keys(item.goldEvidenceRelations ?? {}).length;
       citationTotal += Object.keys(item.goldCitationStates ?? {}).length;
+      if (item.goldReasoningIssues !== undefined) reasoningGold += Object.keys(item.goldReasoningIssues).length;
       if (item.expectedAuditValid !== undefined) auditTotal += 1;
       continue;
     }
@@ -105,6 +112,34 @@ function evaluateGroup(
       if (value === expected) citationCorrect += 1;
       else failures.push({ caseId: item.id, category: item.category, check: 'citation_state:' + id, expected, actual: value ?? 'missing' });
     }
+    if (item.goldReasoningIssues !== undefined) {
+      const expectedIssues = item.goldReasoningIssues;
+      const predictedIssues = actual.predictedReasoningIssues ?? {};
+      reasoningGold += Object.keys(expectedIssues).length;
+      reasoningPredicted += Object.keys(predictedIssues).length;
+      for (const [key, expected] of Object.entries(expectedIssues)) {
+        const value = predictedIssues[key];
+        if (value === expected) reasoningCorrect += 1;
+        else failures.push({
+          caseId: item.id,
+          category: item.category,
+          check: 'reasoning_issue:' + key,
+          expected,
+          actual: value ?? 'missing',
+        });
+      }
+      for (const [key, value] of Object.entries(predictedIssues)) {
+        if (!(key in expectedIssues)) {
+          failures.push({
+            caseId: item.id,
+            category: item.category,
+            check: 'reasoning_issue_false_positive:' + key,
+            expected: 'not present',
+            actual: value,
+          });
+        }
+      }
+    }
     if (item.expectedAuditValid !== undefined) {
       auditTotal += 1;
       if (actual.auditValid === item.expectedAuditValid) auditCorrect += 1;
@@ -119,6 +154,11 @@ function evaluateGroup(
     verdictAccuracy: ratio(verdictCorrect, verdictTotal),
     evidenceRelationAccuracy: ratio(relationCorrect, relationTotal),
     citationStateAccuracy: ratio(citationCorrect, citationTotal),
+    reasoningIssueDetection: {
+      precision: ratio(reasoningCorrect, reasoningPredicted),
+      recall: ratio(reasoningCorrect, reasoningGold),
+      f1: f1(ratio(reasoningCorrect, reasoningPredicted), ratio(reasoningCorrect, reasoningGold)),
+    },
     auditValidationAccuracy: ratio(auditCorrect, auditTotal),
     caseCount: cases.length,
   };
