@@ -1,4 +1,5 @@
 import type { AuditLedger, RelationAssertion } from './audit.js';
+import type { AssessmentActor } from './index.js';
 
 export type ConsistencyFindingKind =
   | 'corroborates'
@@ -185,4 +186,102 @@ export function consistencyAssertionsFromLedger(
 ): ConsistencyAssertion[] {
   return (ledger.relationAssertions ?? []).map((relation) =>
     fromRelation(relation, sourceLineageByDocument[relation.sourceDocumentId] ?? []));
+}
+
+export interface ConsistencySourceAuditRevision {
+  auditId: string;
+  revision: number;
+  ledgerHash: string;
+}
+export interface ConsistencyResolution {
+  id: string;
+  findingId: string;
+  decision: 'confirmed_conflict' | 'scope_difference' | 'temporal_difference'
+    | 'shared_source' | 'false_positive' | 'unresolved';
+  rationale: string;
+  actor: AssessmentActor;
+  resolvedAt: string;
+  evidencePassageIds: string[];
+  supersedesResolutionId?: string;
+}
+export interface ConsistencyReviewRun {
+  schemaVersion: 1;
+  reviewId: string;
+  sourceAuditRevisions: ConsistencySourceAuditRevision[];
+  assertions: ConsistencyAssertion[];
+  findings: CrossDocumentConsistencyFinding[];
+  resolutions: ConsistencyResolution[];
+  status: 'open' | 'reviewed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function validateConsistencyReview(run: ConsistencyReviewRun): string[] {
+  const issues: string[] = [];
+  const assertionById = new Map(run.assertions.map((x) => [x.id, x]));
+  const findingIds = new Set<string>();
+  const assertionIds = new Set<string>();
+  for (const assertion of run.assertions) {
+    if (assertionIds.has(assertion.id)) issues.push('duplicate_assertion:' + assertion.id);
+    assertionIds.add(assertion.id);
+  }
+  for (const finding of run.findings) {
+    if (findingIds.has(finding.id)) issues.push('duplicate_finding:' + finding.id);
+    findingIds.add(finding.id);
+    const [leftId, rightId] = finding.assertionIds;
+    const left = assertionById.get(leftId);
+    const right = assertionById.get(rightId);
+    if (!left || !right) issues.push('finding_unknown_assertion:' + finding.id);
+    else if (left.sourceDocumentId === right.sourceDocumentId) issues.push('finding_same_document:' + finding.id);
+    if (finding.requiresReview !== true) issues.push('finding_must_require_review:' + finding.id);
+  }
+  const resolutionIds = new Set<string>();
+  for (const resolution of run.resolutions) {
+    if (resolutionIds.has(resolution.id)) issues.push('duplicate_resolution:' + resolution.id);
+    resolutionIds.add(resolution.id);
+    if (!findingIds.has(resolution.findingId)) issues.push('resolution_unknown_finding:' + resolution.id);
+    if (!resolution.rationale.trim() || !resolution.actor.id.trim() || !resolution.actor.name.trim()) {
+      issues.push('resolution_missing_attribution:' + resolution.id);
+    }
+    if (resolution.actor.kind === 'model' && (!resolution.actor.provider || !resolution.actor.model)) {
+      issues.push('resolution_missing_model_identity:' + resolution.id);
+    }
+  }
+  if (run.status === 'reviewed' && run.findings.some((finding) =>
+    !run.resolutions.some((resolution) => resolution.findingId === finding.id && resolution.decision !== 'unresolved'))) {
+    issues.push('reviewed_with_unresolved_findings');
+  }
+  return issues;
+}
+
+/** Include structured Claim metrics where there is one unambiguous subject entity. */
+export function consistencyAssertionsFromLedgers(
+  ledgers: readonly AuditLedger[],
+  sourceLineageByDocument: Record<string, string[]> = {},
+): ConsistencyAssertion[] {
+  const assertions: ConsistencyAssertion[] = [];
+  for (const ledger of ledgers) {
+    assertions.push(...consistencyAssertionsFromLedger(ledger, sourceLineageByDocument));
+    for (const claim of ledger.claims) {
+      if (claim.entities.length !== 1 || !claim.metrics?.length) continue;
+      for (const [index, metric] of claim.metrics.entries()) {
+        assertions.push({
+          id: claim.id + ':metric:' + index,
+          targetKind: 'claim',
+          targetId: claim.id,
+          subject: claim.entities[0],
+          predicate: metric.name,
+          object: String(metric.value) + (metric.unit ? ' ' + metric.unit : ''),
+          sourceDocumentId: claim.document.documentId,
+          sourceQuote: claim.location.quote,
+          value: metric.value,
+          ...(metric.unit ? { unit: metric.unit } : {}),
+          ...(metric.period ? { period: metric.period } : {}),
+          ...(metric.scope ? { scope: metric.scope } : {}),
+          sourceLineageIds: sourceLineageByDocument[claim.document.documentId] ?? [],
+        });
+      }
+    }
+  }
+  return assertions;
 }
