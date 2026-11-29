@@ -98,6 +98,14 @@ export interface RelationAssertion {
   claimIds: string[];
   sourceQuote: string;
   sourceLocation?: Record<string, string | number>;
+  contentHash?: string;
+  extractionRunId?: string;
+  taskId?: string;
+  workerId?: string;
+  extractionModel?: string;
+  modelVersion?: string;
+  promptVersion?: string;
+  graphArtifactId?: string;
 }
 export interface RelationEvidenceLink {
   id: string;
@@ -323,6 +331,7 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         issue('relation_assertion_unknown_claim', 'Relation assertion refers to an unknown Claim.', assertion.id, 'relationAssertions.claimIds');
         continue;
       }
+      if (assertion.graphArtifactId && !(ledger.artifacts ?? []).some((x) => x.id === assertion.graphArtifactId && x.role === 'graph_snapshot')) issue('unknown_artifact', 'Relation assertion graph snapshot reference is missing or has the wrong artifact role.', assertion.id, 'relationAssertions.graphArtifactId');
       if (claim.document.documentId !== assertion.sourceDocumentId) {
         issue('relation_assertion_source_mismatch', 'Relation assertion source document differs from its Claim source document.', assertion.id, 'relationAssertions.sourceDocumentId');
       }
