@@ -83,7 +83,7 @@ Do not strengthen a qualified statement during normalization. Retain low-checkab
 
 ### 3. Extract entities and relationships when the claim set requires it
 
-For documents with ownership, acquisition, organizational, product-capability, dependency, geographic, temporal, causal or other cross-entity claims, use the Python graph extractor in `packages/agent-fact-check/python/`. Follow [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md) and the Anthropic Knowledge Graph Cookbook rather than inventing a second extraction workflow.
+For documents where entity identity, ownership, acquisition, organizational, product-capability, dependency, geographic or temporal relationships materially affect the Claim, use the Python graph extractor in `packages/agent-fact-check/python/`. Follow [ADR 0017](../../docs/adr/0017-fact-check-entity-relation-extraction.md) and the Anthropic Knowledge Graph Cookbook rather than inventing a second extraction workflow.
 
 - Extract entities and subject-predicate-object relations together with Pydantic structured output, one supplied document chunk per call.
 - Keep entity `name`, `type` and source-grounded `description`; keep relation `source`, short verb-phrase `predicate` and `target`.
@@ -112,6 +112,8 @@ Use one retrieval pass to inspect existing citations and fill gaps:
 - Open the actual source and inspect the relevant passage, table or dataset. A live link, abstract or search snippet is not inspected support.
 - Where citations are absent or weak, search for primary evidence, independent corroboration, counter-evidence and material definition/scope differences.
 - Search by the Claim's entities, metric definition, period, geography, population and qualifiers. Trace derivative reports to the same upstream source.
+- Record each search's returned Source IDs and each Source's discovery-search IDs. Mark lineage as `verified_independent`, `known_dependent` or `unknown`; an empty dependency list or anonymous attribution is not proof of independence.
+- Preserve upstream Source IDs through derivative reports. Reports with the same upstream source count as one evidence lineage.
 - Record the query and result state. A failed fetch is an access limitation, not evidence that the source or Claim is false.
 
 Citation resolution and evidence discovery can share retrieval work, but keep their distinct results in the Ledger. Do not repeat the same fetch or search to satisfy two differently named stages.
@@ -120,7 +122,7 @@ Citation resolution and evidence discovery can share retrieval work, but keep th
 
 Evaluate source quality relative to the Claim: source proximity, publisher expertise and incentives, method transparency, date/valid period, corrections, directness, scope and known source dependencies.
 
-For each inspected passage, retain the exact excerpt, source ID, a stable locator (page/section/table/figure, URL fragment, API path or equivalent), retrieval time and source version/hash where available. A completed verdict must be traceable to an actual passage; a source title or URL alone is not enough.
+For each inspected passage, retain the exact excerpt, source ID, a stable locator (page/section/table/figure, URL fragment, API path or equivalent), retrieval time and source version/hash. Every source used by a completed verdict must point to an immutable `source_capture` artifact whose hash matches the EvidenceSource content hash. A completed verdict must be traceable to an actual passage; a source title or URL alone is not enough.
 
 Create explicit Claim-to-passage links:
 
@@ -215,7 +217,9 @@ The Challenger attempts to falsify important assertions, assumptions and trusted
 
 - Run it when the user explicitly requests a challenge, grilling, stress test, red team, counterargument or falsification.
 - Random sampling is disabled by default (`sampleRate: 0`). The host may explicitly opt in with a non-zero rate and a small cap. Record the seed/key, sample rate, per-target sample value, decision time and trigger in the Ledger so the choice is reproducible. A rate of zero never suppresses an explicit user request.
-- Use `collectChallengeCandidates()` to derive eligible targets, but select them only on explicit user request or a material unresolved risk: conflicting evidence, a consequential causal inference, a disputed assumption, questionable Trust Source use or a substantiated/high-impact reasoning issue. Certainty-heavy wording alone is not enough. Do not challenge every incidental entity or every sentence.
+- For automatic activation, call `collectMaterialChallengeRisks()` with current Claim/Relation records, latest assessments and evidence links, then pass the returned risks to `selectChallengeTargets({ materialRisks })`. The Ledger records `trigger: material_risk`, each selected reason and a separate deterministic cap; this is not random sampling.
+- Automatic risks are limited to unresolved or conflicting critical/high Claims (especially causal Claims), disputed material relations and high-materiality reasoning issues. A causal Claim already supported without material conflict does not trigger a second Agent merely because it is causal.
+- Explicit user opt-out overrides automatic material-risk selection and random sampling. Certainty-heavy wording alone is not enough. Do not challenge every incidental entity or every sentence.
 - An explicit user request selects all supplied eligible targets. Random activation selects only the sampled subset. An explicit opt-out is recorded as `disabled_by_user`, while a random pass with no hits is `not_selected`. Do not silently turn either into a completed challenge.
 
 ### Independent challenge work
@@ -258,6 +262,8 @@ If the host does not support sub-agents, execute the same work items in separate
 
 Before finalizing, check that:
 - every high-priority claim has a verdict or an explicit reason it could not be assessed;
+- every source used by a completed audit has a matching immutable source-capture artifact and hash;
+- source independence is explicitly verified before matching reports are counted as independent corroboration;
 - material compound claims were split;
 - counter-evidence was sought for high-impact claims;
 - citations were checked for both existence and support;
