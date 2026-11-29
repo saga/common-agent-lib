@@ -103,6 +103,8 @@ export interface VerificationAssessment {
   /** Confidence in the assessment process, not the probability the claim is true. */
   confidence: 'high' | 'medium' | 'low';
   reviewer?: string;
+  /** Who produced this verdict; model assessments are not human reviews. */
+  actor?: AssessmentActor;
   supersedesAssessmentId?: string;
 }
 export interface CitationCheck {
