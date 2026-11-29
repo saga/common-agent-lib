@@ -7,7 +7,7 @@ export type FactCheckWorkKind =
 
 export interface ImmutableInputRef {
   id: string;
-  kind: 'document' | 'claim' | 'evidence' | 'entity' | 'relation' | 'graph_snapshot';
+  kind: 'document' | 'claim' | 'evidence' | 'entity' | 'relation' | 'graph_snapshot' | 'worker_output';
   contentHash: string;
   uri?: string;
 }
