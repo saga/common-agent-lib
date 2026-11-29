@@ -40,7 +40,7 @@ The optional `credibilityRatings` field records qualitative evidence strength fo
 
 ## Isolated worker contracts
 
-`createIsolatedWorkPlan()` creates per-chunk, per-Claim, per-relation or per-entity work items. Each has frozen input references and hashes; sibling outputs and mutable shared memory are disabled by default. `validateWorkExecutions()` checks execution coverage, input hashes and output provenance. The host runtime must still launch separate agent contexts/processes and persist execution records; these contracts alone do not enforce runtime isolation. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. High-priority Claims can require a counter-evidence search.
+`createIsolatedWorkPlan()` creates per-chunk, per-Claim, per-relation or per-entity work items. Each has frozen input references and hashes; sibling outputs and mutable shared memory are disabled by default. `validateWorkExecutions()` checks execution coverage, input hashes and output provenance. The host runtime must still launch separate agent contexts/processes and persist execution records; these contracts alone do not enforce runtime isolation. A blocked or snippet-only source cannot be represented as inspected support. Every material document block must map to Claims or an explicit exclusion/unreadable reason. A completed audit must reference an immutable original-document artifact whose hash matches the frozen snapshot; the host supplies storage and versioned artifact URIs. High-priority Claims can require a counter-evidence search.
 
 ```ts
 import { validateAuditLedger } from '@saga/agent-fact-check';
