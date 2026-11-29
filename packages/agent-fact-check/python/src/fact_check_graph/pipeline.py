@@ -32,15 +32,23 @@ def extract_document(
     *,
     chunk_id: str = "0",
     extraction_model: str = "unspecified",
+    claim_ids: list[str] | None = None,
+    source_location: dict[str, str | int] | None = None,
+    source_quote: str | None = None,
 ) -> DocumentGraph:
     """Run one joint structured extraction for one caller-supplied document chunk."""
     extracted = extractor.extract(text)
     validate_extracted_graph(extracted)
+    if source_quote is not None and source_quote not in text:
+        raise ValueError("source_quote must be an exact substring of the supplied chunk.")
     return DocumentGraph(
         document_id=document_id,
         chunk_id=chunk_id,
         content_hash=content_sha256(text),
         extraction_model=extraction_model,
+        claim_ids=claim_ids or [],
+        source_location=source_location,
+        source_quote=source_quote,
         entities=extracted.entities,
         relations=extracted.relations,
     )
@@ -166,6 +174,9 @@ def build_graph(
                 predicate=relation.predicate,
                 source_document=document.document_id,
                 chunk_id=document.chunk_id,
+                claim_ids=list(document.claim_ids),
+                source_location=document.source_location,
+                source_quote=document.source_quote,
                 assertion_status="candidate",
             )
     return graph
