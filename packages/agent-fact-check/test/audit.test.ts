@@ -284,3 +284,100 @@ test('rejects relation evidence links to missing assertions or passages', () => 
   assert.ok(result.issues.some((x) => x.code === 'relation_evidence_unknown_assertion'));
   assert.ok(result.issues.some((x) => x.code === 'relation_evidence_unknown_passage'));
 });
+
+
+test('records who rated Claim credibility and the exact evidence basis', () => {
+  const ledger = baseLedger();
+  ledger.credibilityRatings = [{
+    id: 'cred-1',
+    targetKind: 'claim',
+    targetId: 'claim-1',
+    level: 'high',
+    dimensions: {
+      sourceQuality: 'very_high',
+      evidenceDirectness: 'very_high',
+      independence: 'moderate',
+      consistency: 'high',
+      temporalRelevance: 'very_high',
+      scopeMatch: 'high',
+    },
+    rationale: 'A primary audited filing directly supports the stated period and metric; independent corroboration is limited.',
+    supportingPassageIds: ['passage-1'],
+    contradictingPassageIds: [],
+    searchRecordIds: ['search-counter-1'],
+    actor: {
+      kind: 'agent',
+      id: 'claim-reviewer-v2',
+      name: 'Claim Evidence Reviewer',
+      provider: 'copilot-sdk',
+      model: 'configured-model',
+      promptVersion: 'credibility-rubric-1',
+    },
+    assessedAt: '2026-11-29T12:00:00Z',
+    rubricVersion: '1.0',
+    interpretation: 'evidence_strength_not_truth_probability',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+});
+
+test('rejects credibility ratings with no attributable reviewer or traceable basis', () => {
+  const ledger = baseLedger();
+  ledger.credibilityRatings = [{
+    id: 'cred-1',
+    targetKind: 'claim',
+    targetId: 'claim-1',
+    level: 'high',
+    dimensions: {
+      sourceQuality: 'high', evidenceDirectness: 'high', independence: 'high',
+      consistency: 'high', temporalRelevance: 'high', scopeMatch: 'high',
+    },
+    rationale: '',
+    supportingPassageIds: ['missing-passage'],
+    contradictingPassageIds: [],
+    searchRecordIds: [],
+    actor: { kind: 'model', id: '', name: '', provider: '', model: '' },
+    assessedAt: '2026-11-29T12:00:00Z',
+    rubricVersion: '',
+    interpretation: 'evidence_strength_not_truth_probability',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'credibility_missing_actor'));
+  assert.ok(result.issues.some((x) => x.code === 'credibility_missing_rationale'));
+  assert.ok(result.issues.some((x) => x.code === 'credibility_unknown_passage'));
+});
+
+test('records entity identity resolution separately from entity truth', () => {
+  const ledger = baseLedger();
+  ledger.entityIdentityAssessments = [{
+    id: 'entity-identity-1',
+    canonicalName: 'Example Corp',
+    entityType: 'ORGANIZATION',
+    aliases: ['Example Corporation', 'Example Corp'],
+    sourceMentionRefs: ['doc-1:block-1:mention-1'],
+    status: 'resolved',
+    rationale: 'The filing identifies both names as the same legal entity.',
+    actor: {
+      kind: 'model', id: 'entity-resolver-v1', name: 'Entity Resolver',
+      provider: 'anthropic', model: 'claude-sonnet-5-5', promptVersion: 'entity-resolution-1',
+    },
+    assessedAt: '2026-11-29T11:45:00Z',
+    evidencePassageIds: ['passage-1'],
+  }];
+  ledger.credibilityRatings = [{
+    id: 'entity-cred-1', targetKind: 'entity_identity', targetId: 'entity-identity-1',
+    level: 'high',
+    dimensions: {
+      sourceQuality: 'high', evidenceDirectness: 'high', independence: 'moderate',
+      consistency: 'high', temporalRelevance: 'high', scopeMatch: 'high',
+    },
+    rationale: 'Primary filing supports the identity match.',
+    supportingPassageIds: ['passage-1'], contradictingPassageIds: [],
+    searchRecordIds: [],
+    actor: { kind: 'agent', id: 'entity-reviewer', name: 'Entity Reviewer' },
+    assessedAt: '2026-11-29T11:46:00Z', rubricVersion: '1.0',
+    interpretation: 'evidence_strength_not_truth_probability',
+  }];
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues));
+});
