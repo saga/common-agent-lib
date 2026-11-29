@@ -16,6 +16,7 @@ function temporaryStore() {
 }
 
 function partialLedger(documentId = 'doc-1') {
+  const sourceText = documentId === 'doc-1' ? 'Acme acquired Beta.' : 'Acme did not acquire Beta.';
   return {
     schemaVersion: 1 as const,
     auditId: 'audit-1',
@@ -31,11 +32,11 @@ function partialLedger(documentId = 'doc-1') {
     claims: [{
       id: 'claim-1',
       document: { documentId, title: 'Example' },
-      text: 'Acme acquired Beta.',
+      text: sourceText,
       kind: 'historical_fact' as const,
       priority: 'normal' as const,
       checkability: 'high' as const,
-      location: { quote: 'Acme acquired Beta.' },
+      location: { quote: sourceText },
       entities: ['Acme', 'Beta'],
       citationMarkers: [],
     }],
@@ -53,7 +54,7 @@ function partialLedger(documentId = 'doc-1') {
       id: documentId === 'doc-1' ? 'r1' : 'r2',
       subject: 'Acme', predicate: 'acquired', object: 'Beta',
       sourceDocumentId: documentId, chunkId: 'block-1',
-      claimIds: ['claim-1'], sourceQuote: 'Acme acquired Beta.',
+      claimIds: ['claim-1'], sourceQuote: sourceText,
     }],
     relationAuditRecords: [{
       relationAssertionId: documentId === 'doc-1' ? 'r1' : 'r2',
