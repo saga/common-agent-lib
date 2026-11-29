@@ -284,3 +284,47 @@ def summarize_hub_entities(
                 graph, name, source_documents, summarizer
             )
     return profiles
+
+
+def save_graph_json(graph: nx.MultiDiGraph, path: str | Path) -> None:
+    """Persist the canonical in-memory graph as a portable JSON document."""
+    payload = {
+        "schema_version": 1,
+        "directed": True,
+        "multigraph": True,
+        "nodes": [
+            {"id": node, **attributes}
+            for node, attributes in graph.nodes(data=True)
+        ],
+        "edges": [
+            {"source": source, "target": target, "key": key, **attributes}
+            for source, target, key, attributes in graph.edges(keys=True, data=True)
+        ],
+    }
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def load_graph_json(path: str | Path) -> nx.MultiDiGraph:
+    """Load a graph saved by save_graph_json without losing parallel edges."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if payload.get("schema_version") != 1 or not payload.get("directed") or not payload.get("multigraph"):
+        raise ValueError("Unsupported or invalid graph JSON snapshot.")
+    graph = nx.MultiDiGraph()
+    for node in payload.get("nodes", []):
+        attributes = dict(node)
+        node_id = attributes.pop("id")
+        graph.add_node(node_id, **attributes)
+    for edge in payload.get("edges", []):
+        attributes = dict(edge)
+        source = attributes.pop("source")
+        target = attributes.pop("target")
+        key = attributes.pop("key")
+        if source not in graph or target not in graph:
+            raise ValueError(f"Graph edge has unknown endpoint: {source!r} -> {target!r}")
+        graph.add_edge(source, target, key=key, **attributes)
+    return graph
