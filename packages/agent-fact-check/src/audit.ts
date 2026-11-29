@@ -353,6 +353,12 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
         if (!(ledger.relationEvidenceLinks ?? []).some((x) => x.relationAssertionId === rating.targetId && x.evidencePassageId === passageId)) issue('credibility_missing_evidence', 'Passage must be linked directly to the rated relation assertion.', rating.id, 'credibilityRatings');
       }
     }
+    if (rating.targetKind === 'entity_identity') {
+      const identity = (ledger.entityIdentityAssessments ?? []).find((x) => x.id === rating.targetId);
+      for (const passageId of passageIds) {
+        if (!identity?.evidencePassageIds.includes(passageId)) issue('credibility_missing_evidence', 'Passage must be part of the rated entity identity assessment.', rating.id, 'credibilityRatings');
+      }
+    }
     for (const passageId of passageIds) {
       if (!passageById.has(passageId)) issue('credibility_unknown_passage', 'Credibility rating refers to an unknown inspected passage.', rating.id, 'credibilityRatings');
     }
