@@ -104,7 +104,7 @@ export type AuditIssueCode =
   | 'citation_identity_unresolved' | 'citation_locator_unverified'
   | 'citation_support_without_passage' | 'numeric_check_without_claim'
   | 'numeric_check_missing_inputs' | 'numeric_check_invalid'
-  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp';
+  | 'completed_audit_has_open_claims' | 'completed_audit_missing_timestamp'\n  | 'assessment_unknown_claim' | 'assessment_unknown_passage' | 'assessment_without_evidence'\n  | 'conflicting_evidence_missing_both_sides';
 
 export interface AuditValidationIssue {
   code: AuditIssueCode;
@@ -235,6 +235,29 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     const passage = passageById.get(link.evidencePassageId);
     if (!passage) issue('unknown_passage', 'Evidence link refers to an unknown passage.', link.evidencePassageId, 'evidenceLinks.evidencePassageId');
     else if (!sourceById.has(passage.sourceId)) issue('unknown_source', 'Evidence passage source is missing.', passage.id, 'passages.sourceId');
+  }
+
+  for (const assessment of ledger.assessments) {
+    if (!claimIds.has(assessment.claimId)) {
+      issue('assessment_unknown_claim', 'Assessment refers to an unknown Claim.', assessment.id, 'assessments.claimId');
+    }
+    for (const passageId of assessment.evidencePassageIds) {
+      if (!passageById.has(passageId)) {
+        issue('assessment_unknown_passage', 'Assessment refers to an unknown evidence passage.', assessment.id, 'assessments.evidencePassageIds');
+      }
+    }
+    const claimLinks = ledger.evidenceLinks.filter((x) => x.claimId === assessment.claimId && x.relation !== 'irrelevant');
+    if (['supported', 'partially_supported', 'contradicted', 'outdated', 'misleading'].includes(assessment.verdict)
+      && claimLinks.length === 0) {
+      issue('assessment_without_evidence', 'Evidence-based verdict requires at least one relevant Claim-Evidence link.', assessment.id, 'assessments.verdict');
+    }
+    if (recordByClaim.get(assessment.claimId)?.status === 'conflicting_evidence') {
+      const hasSupport = claimLinks.some((x) => x.relation === 'supports');
+      const hasContradiction = claimLinks.some((x) => x.relation === 'contradicts');
+      if (!hasSupport || !hasContradiction) {
+        issue('conflicting_evidence_missing_both_sides', 'Conflicting evidence status requires both supporting and contradicting links.', assessment.id, 'evidenceLinks');
+      }
+    }
   }
 
   for (const citation of ledger.citations) {
