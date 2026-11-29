@@ -114,6 +114,12 @@ export function createShanghaiAiClaimCase(input: {
       uri: 'https://www.reuters.com/world/china/downfall-shanghai-party-chief-opens-route-pinnacle-politics-2026-11-27/',
       publisher: 'Reuters', sourceKind: 'news',
       publishedAt: '2026-11-27T00:00:00Z', accessedAt: capturedAt, isPrimarySource: false, derivedFrom: ['source-ccdi'],
+    }, {
+      id: 'source-spp-chenliangyu', title: '中央纪委负责人就查处陈良宇案答记者问',
+      uri: 'https://www.spp.gov.cn/zdgz/200707/t20070730_27317.shtml',
+      publisher: '中华人民共和国最高人民检察院', sourceKind: 'primary',
+      publishedAt: '2007-07-30T00:00:00Z', accessedAt: capturedAt,
+      isPrimarySource: true, derivedFrom: [],
     }],
     passages: [{
       id: 'passage-ccdi', sourceId: 'source-ccdi',
@@ -170,7 +176,7 @@ export function createShanghaiAiClaimCase(input: {
       entityType: 'public_office_role', aliases: ['上海市长'],
       sourceMentionRefs: ['mention:上海市长:1'], graphArtifactId: graphArtifact.id, status: 'ambiguous',
       rationale: 'The claim gives no name or date. For the current 2026 event, the investigation notice names Shanghai Party Secretary Chen Jining while the mayor is Zhu Zhongming. A historical reading could instead refer to former mayor Chen Liangyu, whose 2006 case concerned misuse of social-security funds and corruption. These people and events cannot be merged.',
-      actor, assessedAt: capturedAt, evidencePassageIds: ['passage-ccdi', 'passage-mayor'],
+      actor, assessedAt: capturedAt, evidencePassageIds: ['passage-ccdi', 'passage-mayor', 'passage-chenliangyu'],
     }],
     credibilityRatings: [{
       id: 'credibility-ai-cause', targetKind: 'relation_assertion', targetId: relationId, level: 'insufficient',
