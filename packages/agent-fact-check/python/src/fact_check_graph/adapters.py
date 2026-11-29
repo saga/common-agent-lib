@@ -3,8 +3,8 @@
 from collections.abc import Callable
 from typing import Protocol
 
-from .models import ExtractedGraph, ResolvedClusters
-from .prompts import EXTRACTION_PROMPT, RESOLVE_PROMPT
+from .models import EntityProfile, ExtractedGraph, ResolvedClusters
+from .prompts import EXTRACTION_PROMPT, RESOLVE_PROMPT, SUMMARIZE_PROMPT
 
 
 class GraphExtractor(Protocol):
@@ -15,7 +15,7 @@ class EntityResolver(Protocol):
     def resolve(self, entity_type: str, entities: list[dict[str, str]]) -> ResolvedClusters: ...
 
 
-class ClaudeGraphAdapter:
+class EntitySummarizer(Protocol):\n    def summarize(\n        self, name: str, entity_type: str, excerpts: str, relations: str\n    ) -> EntityProfile: ...\n\n\nclass ClaudeGraphAdapter:
     """Anthropic Cookbook's messages.parse() integration.
 
     Install the optional dependency with: pip install '.[claude]'.
