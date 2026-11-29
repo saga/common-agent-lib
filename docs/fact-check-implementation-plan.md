@@ -3,7 +3,13 @@
 **状态：** Audit Ledger Validator 已实现；Evaluation 初始版本已实现；Anthropic 风格 Python 图抽取第一阶段已提交，待执行环境验证及 Audit Ledger 深度集成。  
 **范围：** `@saga/agent-fact-check`、Fact Check Skill、Python 抽取工具、测试数据与验证脚本。
 
-## 重要架构决策\n\n- [ADR 0017：采用 Anthropic Cookbook 的实体关系抽取流程](adr/0017-fact-check-entity-relation-extraction.md)。\n- 先采用 Python + Pydantic + NetworkX + JSON；不引入 SQLite/Neo4j。\n- Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。\n\n## 核心实现原则
+## 重要架构决策
+
+- [ADR 0017：采用 Anthropic Cookbook 的实体关系抽取流程](adr/0017-fact-check-entity-relation-extraction.md)。
+- 先采用 Python + Pydantic + NetworkX + JSON；不引入 SQLite/Neo4j。
+- Claude adapter 使用 `messages.parse()`；其余 Provider 实现同一 Pydantic 契约。
+
+## 核心实现原则
 
 以 Anthropic Claude Cookbook 的 [Knowledge Graph Construction with Claude](https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/knowledge_graph) 作为实体关系抽取的默认实现蓝本。优先直接采用其已验证的技术和流程，不另造平行架构。
 
@@ -55,18 +61,22 @@ Anthropic Cookbook 是知识图谱构建示例，不是审计级 Fact Check。�
 
 ### P2 — Anthropic 风格 Entity / Relation Extraction
 
-- [ ] Python 抽取模块：Pydantic `Entity`、`Relation`、`ExtractedGraph`，与 Cookbook 字段结构保持一致。
-- [ ] Claude adapter：使用 structured outputs / `messages.parse()`；抽取 prompt 采用 Cookbook 的中心实体筛选、description、predicate 和 endpoint 约束。
-- [ ] Provider-neutral adapter contract：其他模型使用兼容的 JSON Schema structured output 或 tool calling，输出同一 Schema。
-- [ ] 文档按 chunk 独立抽取，保留 raw entities / raw relations 和 source document metadata。
-- [ ] 按 Entity Type 执行 LLM cluster resolution；验证每个输入名称恰好进入一个 cluster；漏项自动保留为 singleton；失败时不丢数据。
-- [ ] 生成 alias-to-canonical 映射，将 relation endpoints 改写为 canonical entity。
-- [ ] 使用 NetworkX MultiDiGraph 构图，节点记录 type、description、source documents、mention count；边记录 predicate、source document 和 evidence span。
-- [ ] 提供相关子图序列化和 multi-hop query 示例。
-- [ ] JSON snapshot / import / export；此阶段不引入 SQLite、Neo4j 或向量数据库。
-- [ ] 增加实体消歧 over-merge / under-merge、方向颠倒、无效端点、关系 predicate 错误和证据定位错误测试。
+- [x] Python 子包及 Pydantic `Entity`、`Relation`、`ExtractedGraph`、`Cluster`、`ResolvedClusters`，核心 Schema 对齐 Cookbook。
+- [x] Claude adapter：使用 `messages.parse()` 和 Cookbook 风格 structured output prompts。
+- [x] 非 Claude `CallableGraphAdapter`：复用同一 Pydantic Schema，provider-specific JSON Schema/tool calling 留在适配层。
+- [x] 每个调用方提供的 document chunk 独立联合抽取实体和关系，保存 document/chunk/content hash/model 元数据。
+- [x] 按 Entity Type 执行 LLM cluster resolution；验证 cluster 覆盖，漏项补 singleton，异常回退不丢节点。
+- [x] alias-to-canonical 映射和 NetworkX MultiDiGraph，保留方向、predicate、source document 和 chunk。
+- [x] Cookbook 风格 hub-node summarization：`EntityProfile`、`TimeRange`，结合来源文档 excerpts 和图邻居关系生成 profile，并记录 profile 来源文档。
+- [x] 相关子图序列化、JSON snapshot 保存/加载。
+- [x] 初始 gold-set evaluator：Entity、完整 Relation Triple、endpoint/direction 和 predicate 指标。
+- [x] 单元测试覆盖基本构图、漏项回退、失败回退、端点校验、方向保留、JSON round-trip、摘要上下文和方向错误评估。
+- [ ] 增加 over-merge/under-merge 的人工 gold cases、真实文档样本和 Evidence Span 测试。
+- [ ] 将原始 Relation Assertion 映射到现有 Claim、Evidence Ledger，验证关系原文位置与支持/反驳证据。
 
-**验收：** 第一阶段代码已提交；需在实际 checkout 安装 Python extras 并运行 pytest。Claude API 的端到端验收需要配置 Anthropic credentials；非 Claude adapter 使用 fake/provider contract 测试。
+**当前实现目录：** `packages/agent-fact-check/python/`。安装与调用方式见其 README。
+
+**验收：** 第一阶段代码已提交；需等待 Python CI 执行并通过。Claude API 的端到端验收需要配置 Anthropic credentials；非 Claude adapter 使用 fake/provider contract 测试。
 
 ### P3 — Fact Check 关系核查集成
 
