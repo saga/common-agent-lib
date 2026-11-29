@@ -1,0 +1,186 @@
+import { createHash } from 'node:crypto';
+import type { AuditArtifactReference, AuditLedger } from '../../src/index.js';
+const originalText = '上海市长落马是因为人工智能。';
+const graphText = JSON.stringify({ schema_version: 1, directed: true, multigraph: true, nodes: [], edges: [] });
+const sha256 = (value: string | Uint8Array) => 'sha256:' + createHash('sha256').update(value).digest('hex');
+export const shanghaiAiClaimAuditId = 'case-shanghai-ai-mayor-2026-11-29';
+
+export function createShanghaiAiClaimCase(input: {
+  originalArtifact?: AuditArtifactReference;
+  graphArtifact?: AuditArtifactReference;
+} = {}): { ledger: AuditLedger; originalBytes: Uint8Array; graphBytes: Uint8Array } {
+  const originalBytes = new TextEncoder().encode(originalText);
+  const graphBytes = new TextEncoder().encode(graphText);
+  const originalHash = sha256(originalBytes);
+  const graphHash = sha256(graphBytes);
+  const capturedAt = '2026-11-29T06:00:00.000Z';
+  const originalArtifact = input.originalArtifact ?? {
+    id: 'original-document', role: 'original_document' as const,
+    uri: 'fixture://shanghai-ai-claim/original.txt', contentHash: originalHash,
+    capturedAt, storageProvider: 'test-fixture',
+  };
+  const graphArtifact = input.graphArtifact ?? {
+    id: 'graph-snapshot', role: 'graph_snapshot' as const,
+    uri: 'fixture://shanghai-ai-claim/graph.json', contentHash: graphHash,
+    capturedAt, storageProvider: 'test-fixture',
+  };
+  const actor = {
+    kind: 'model' as const, id: 'openai-fact-check', name: 'Fact Check Research Model',
+    provider: 'openai', model: 'GPT-6', modelVersion: 'GPT-6',
+    promptVersion: 'shanghai-claim-review-v1',
+  };
+  const ledger: AuditLedger = {
+    schemaVersion: 1, auditId: shanghaiAiClaimAuditId,
+    document: {
+      document: { documentId: 'doc-user-claim', title: 'User-submitted statement', contentHash: originalHash },
+      contentHash: originalHash, capturedAt, artifactId: originalArtifact.id,
+    },
+    artifacts: [originalArtifact, graphArtifact],
+    blocks: [{
+      id: 'block-1', kind: 'paragraph', locator: 'user message, sentence 1',
+      textHash: originalHash, disposition: 'claim',
+      claimIds: ['claim-mayor-role', 'claim-ai-cause'], artifactId: originalArtifact.id,
+    }],
+    claims: [{
+      id: 'claim-mayor-role',
+      document: { documentId: 'doc-user-claim', title: 'User-submitted statement', contentHash: originalHash },
+      text: '上海市长落马', kind: 'historical_fact', priority: 'high', checkability: 'high',
+      location: { paragraph: 1, quote: '上海市长落马' }, entities: ['上海市长'], citationMarkers: [],
+    }, {
+      id: 'claim-ai-cause',
+      document: { documentId: 'doc-user-claim', title: 'User-submitted statement', contentHash: originalHash },
+      text: originalText, kind: 'causal', priority: 'high', checkability: 'medium',
+      location: { paragraph: 1, quote: originalText }, entities: ['上海市长', '人工智能'], citationMarkers: [],
+    }],
+    claimRecords: [{
+      claimId: 'claim-mayor-role', blockIds: ['block-1'], status: 'completed', counterEvidenceSearchRequired: true,
+    }, {
+      claimId: 'claim-ai-cause', blockIds: ['block-1'], status: 'completed', counterEvidenceSearchRequired: true,
+    }],
+    searches: [{
+      id: 'search-mayor-support', claimIds: ['claim-mayor-role'], query: '上海市长 陈吉宁 接受调查 职务',
+      surface: 'official-government-and-news', intent: 'support', searchedAt: capturedAt, status: 'completed',
+    }, {
+      id: 'search-mayor-counter', claimIds: ['claim-mayor-role'], query: '朱忠明 上海市长 陈吉宁 上海市委书记',
+      surface: 'official-government', intent: 'counter', searchedAt: capturedAt, status: 'completed',
+    }, {
+      id: 'search-cause-support', claimIds: ['claim-ai-cause'], query: '陈吉宁 人工智能 导致 调查',
+      surface: 'official-government-and-news', intent: 'support', searchedAt: capturedAt, status: 'completed',
+    }, {
+      id: 'search-cause-counter', claimIds: ['claim-ai-cause'], query: '陈吉宁 接受调查 官方通报 调查原因',
+      surface: 'official-government', intent: 'counter', searchedAt: capturedAt, status: 'completed',
+    }, {
+      id: 'search-cause-independent', claimIds: ['claim-ai-cause'], query: 'Chen Jining investigation cause AI November 2026',
+      surface: 'independent-news', intent: 'independent', searchedAt: capturedAt, status: 'completed',
+    }, {
+      id: 'search-relation-support', claimIds: ['claim-ai-cause'], relationIds: ['relation-ai-cause'],
+      query: '人工智能导致陈吉宁接受调查 证据', surface: 'official-government-and-news',
+      intent: 'support', searchedAt: capturedAt, status: 'completed',
+    }, {
+      id: 'search-relation-counter', claimIds: ['claim-ai-cause'], relationIds: ['relation-ai-cause'],
+      query: '陈吉宁接受调查 官方调查通报 原因', surface: 'official-government',
+      intent: 'counter', searchedAt: capturedAt, status: 'completed',
+    }, {
+      id: 'search-relation-independent', claimIds: ['claim-ai-cause'], relationIds: ['relation-ai-cause'],
+      query: 'Chen Jining AI investigation causal evidence', surface: 'independent-news',
+      intent: 'independent', searchedAt: capturedAt, status: 'completed',
+    }],
+    sources: [{
+      id: 'source-ccdi', title: '陈吉宁涉嫌严重违纪违法正接受中央纪委国家监委审查调查',
+      uri: 'https://www.ccdi.gov.cn/toutiaon/202611/t20261124_524167.html',
+      publisher: '中央纪委国家监委网站', sourceKind: 'primary',
+      publishedAt: '2026-11-24T19:35:00+08:00', accessedAt: capturedAt, isPrimarySource: true, derivedFrom: [],
+    }, {
+      id: 'source-shanghai-gov', title: '朱忠明_上海市人民政府',
+      uri: 'https://www.shanghai.gov.cn/zhuzhongming/index.html',
+      publisher: '上海市人民政府', sourceKind: 'primary',
+      accessedAt: capturedAt, isPrimarySource: true, derivedFrom: [],
+    }, {
+      id: 'source-reuters', title: 'Downfall of Shanghai Party chief opens route to pinnacle of politics',
+      uri: 'https://www.reuters.com/world/china/downfall-shanghai-party-chief-opens-route-pinnacle-politics-2026-11-27/',
+      publisher: 'Reuters', sourceKind: 'news',
+      publishedAt: '2026-11-27T00:00:00Z', accessedAt: capturedAt, isPrimarySource: false, derivedFrom: ['source-ccdi'],
+    }],
+    passages: [{
+      id: 'passage-ccdi', sourceId: 'source-ccdi',
+      text: '中央政治局委员、上海市委书记陈吉宁涉嫌严重违纪违法，目前正接受中央纪委国家监委审查调查。',
+      location: { quote: '中央政治局委员、上海市委书记陈吉宁涉嫌严重违纪违法，目前正接受中央纪委国家监委审查调查。' },
+      extractionMethod: 'official-page-text',
+    }, {
+      id: 'passage-mayor', sourceId: 'source-shanghai-gov', text: '市长：朱忠明',
+      location: { quote: '市长：朱忠明' }, extractionMethod: 'official-page-text',
+    }, {
+      id: 'passage-reuters', sourceId: 'source-reuters',
+      text: 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.',
+      location: { quote: 'Shanghai Mayor Zhu Zhongming is currently the city’s highest-ranking active official.' },
+      extractionMethod: 'news-article-text',
+    }],
+    evidenceLinks: [{
+      claimId: 'claim-mayor-role', evidencePassageId: 'passage-ccdi', relation: 'qualifies',
+      rationale: 'The official investigation notice identifies Chen Jining as Shanghai Party Secretary, not mayor.', directness: 'direct',
+    }, {
+      claimId: 'claim-mayor-role', evidencePassageId: 'passage-mayor', relation: 'qualifies',
+      rationale: 'The Shanghai government identifies Zhu Zhongming as the city mayor.', directness: 'direct',
+    }, {
+      claimId: 'claim-mayor-role', evidencePassageId: 'passage-reuters', relation: 'qualifies',
+      rationale: 'Independent reporting also identifies Zhu Zhongming as mayor.', directness: 'direct',
+    }, {
+      claimId: 'claim-ai-cause', evidencePassageId: 'passage-ccdi', relation: 'qualifies',
+      rationale: 'The official notice confirms an investigation but does not state that AI caused it or provide a specific cause.', directness: 'indirect',
+    }],
+    citations: [], numericChecks: [],
+    relationAssertions: [{
+      id: 'relation-ai-cause', subject: '人工智能', predicate: '导致', object: '上海市长落马',
+      sourceDocumentId: 'doc-user-claim', chunkId: 'block-1', claimIds: ['claim-ai-cause'],
+      sourceQuote: originalText, graphArtifactId: graphArtifact.id,
+    }],
+    relationAuditRecords: [{
+      relationAssertionId: 'relation-ai-cause', status: 'no_relevant_evidence',
+      statusReason: 'Searches found no reliable evidence connecting AI to the investigation.',
+      independentSearchRequired: true, counterSearchRequired: true,
+    }],
+    relationAssessments: [{
+      id: 'relation-assessment-ai-cause', relationAssertionId: 'relation-ai-cause', verdict: 'unverifiable',
+      summary: 'No reliable evidence establishes a causal link between AI and the investigation.',
+      reasoning: 'The official notice confirms the investigation but gives no cause. Reporting that discusses the event does not establish an AI-related causal mechanism.',
+      evidencePassageIds: [], limitations: ['The public notice does not disclose detailed case facts or a specific cause.'],
+      checkedAt: capturedAt, confidence: 'high', actor,
+    }],
+    entityIdentityAssessments: [{
+      id: 'entity-assessment-shanghai-mayor', canonicalName: '上海市长（指代未解析）',
+      entityType: 'public_office_role', aliases: ['上海市长'],
+      sourceMentionRefs: ['mention:上海市长:1'], graphArtifactId: graphArtifact.id, status: 'ambiguous',
+      rationale: 'The claim gives no name or date. The current mayor is Zhu Zhongming, while the official investigation notice names Shanghai Party Secretary Chen Jining. The role and person must not be conflated.',
+      actor, assessedAt: capturedAt, evidencePassageIds: ['passage-ccdi', 'passage-mayor'],
+    }],
+    credibilityRatings: [{
+      id: 'credibility-ai-cause', targetKind: 'relation_assertion', targetId: 'relation-ai-cause', level: 'insufficient',
+      dimensions: {
+        sourceQuality: 'very_high', evidenceDirectness: 'insufficient', independence: 'insufficient',
+        consistency: 'insufficient', temporalRelevance: 'very_high', scopeMatch: 'insufficient',
+      },
+      rationale: 'The available high-quality official source confirms the investigation but does not support the claimed AI cause. Evidence strength for this causal relation is insufficient.',
+      supportingPassageIds: [], contradictingPassageIds: [],
+      searchRecordIds: ['search-relation-support', 'search-relation-counter', 'search-relation-independent'],
+      actor, assessedAt: capturedAt, rubricVersion: 'fact-check-credibility-v1',
+      interpretation: 'evidence_strength_not_truth_probability',
+    }],
+    assessments: [{
+      id: 'assessment-mayor-role', claimId: 'claim-mayor-role', verdict: 'misleading',
+      summary: 'The statement misidentifies the official under investigation as the Shanghai mayor.',
+      reasoning: 'The 24 November official notice names Chen Jining as Shanghai Party Secretary. The Shanghai government identifies Zhu Zhongming as mayor, and Reuters likewise identifies Zhu as mayor. The statement conflates two different offices.',
+      evidencePassageIds: ['passage-ccdi', 'passage-mayor', 'passage-reuters'],
+      limitations: ['The input provides no date or person name; this assessment addresses the apparent current-event interpretation.'],
+      checkedAt: capturedAt, mode: 'current', confidence: 'high', actor,
+    }, {
+      id: 'assessment-ai-cause', claimId: 'claim-ai-cause', verdict: 'unverifiable',
+      summary: 'No reliable public evidence found that AI caused the investigation.',
+      reasoning: 'The official notice states only that Chen Jining is suspected of serious disciplinary and legal violations and is under investigation. It does not identify AI as a cause. Lack of a disclosed cause is not proof that AI was not involved, so the causal claim is unverifiable rather than contradicted.',
+      evidencePassageIds: ['passage-ccdi'],
+      limitations: ['The public investigation notice does not disclose detailed allegations or causal facts.'],
+      checkedAt: capturedAt, mode: 'current', confidence: 'high', actor,
+    }],
+    status: 'completed', createdAt: capturedAt, completedAt: capturedAt,
+  };
+  return { ledger, originalBytes, graphBytes };
+}

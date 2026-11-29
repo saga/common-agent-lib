@@ -104,3 +104,8 @@ npm run build --workspace=@saga/agent-fact-check
 npm run typecheck --workspace=@saga/agent-fact-check
 npm test --workspace=@saga/agent-fact-check
 ~~~
+
+
+## Reproducible real-world regression case
+
+The test suite includes the 29 November 2026 statement “上海市长落马是因为人工智能。” It is split into the office-holder assertion and the causal assertion, resolves the role ambiguity against official sources, keeps the AI-causation relation **unverifiable** rather than treating missing evidence as proof of falsity, records an insufficient credibility rating and assessor, and persists the complete audit plus immutable source artifacts through the SQLite adapter. The fixture is a regression case, not a live LLM execution; source retrieval and model orchestration remain host responsibilities.

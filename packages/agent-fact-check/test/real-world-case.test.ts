@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { compareCrossDocumentAssertions, validateAuditLedger } from '../src/index.js';
+import { createShanghaiAiClaimCase } from './fixtures/shanghai-ai-claim.js';
+
+test('real-world Shanghai AI-cause claim completes with role disambiguation and an unverifiable causal verdict', () => {
+  const { ledger } = createShanghaiAiClaimCase();
+  const result = validateAuditLedger(ledger);
+  assert.equal(result.valid, true, JSON.stringify(result.issues, null, 2));
+  assert.equal(ledger.assessments.find((x) => x.claimId === 'claim-mayor-role')?.verdict, 'misleading');
+  assert.equal(ledger.assessments.find((x) => x.claimId === 'claim-ai-cause')?.verdict, 'unverifiable');
+  assert.equal(ledger.relationAssessments?.[0]?.verdict, 'unverifiable');
+  assert.equal(ledger.entityIdentityAssessments?.[0]?.status, 'ambiguous');
+  assert.equal(ledger.credibilityRatings?.[0]?.level, 'insufficient');
+});
+
+test('does not complete causal verification without relation-specific independent research', () => {
+  const { ledger } = createShanghaiAiClaimCase();
+  ledger.searches = ledger.searches.filter((x) => x.id !== 'search-relation-independent');
+  const result = validateAuditLedger(ledger);
+  assert.ok(result.issues.some((x) => x.code === 'relation_no_evidence_without_search'));
+});
+
+test('does not turn missing causal evidence into a contradicted verdict', () => {
+  const { ledger } = createShanghaiAiClaimCase();
+  assert.equal(ledger.relationAssessments?.[0]?.verdict, 'unverifiable');
+  assert.deepEqual(ledger.relationAssessments?.[0]?.evidencePassageIds, []);
+});
+
+test('cross-document consistency does not count copied official notices as independent corroboration', () => {
+  const findings = compareCrossDocumentAssertions([{
+    id: 'ccdi-notice', targetKind: 'claim', targetId: 'claim-1',
+    subject: '陈吉宁', predicate: '接受审查调查', object: '涉嫌严重违纪违法',
+    sourceAuditId: 'audit-ccdi', sourceDocumentId: 'doc-ccdi',
+    sourceQuote: '陈吉宁涉嫌严重违纪违法，目前正接受审查调查。',
+    polarity: 'affirmed', period: '2026-11-24', scope: '上海',
+    sourceLineageIds: ['ccdi-notice-2026-11-24'],
+  }, {
+    id: 'shanghai-gov-followup', targetKind: 'claim', targetId: 'claim-2',
+    subject: '陈吉宁', predicate: '接受审查调查', object: '涉嫌严重违纪违法',
+    sourceAuditId: 'audit-shanghai-gov', sourceDocumentId: 'doc-shanghai-gov',
+    sourceQuote: '坚决拥护党中央对陈吉宁涉嫌严重违纪违法进行审查调查的决定。',
+    polarity: 'affirmed', period: '2026-11-24', scope: '上海',
+    sourceLineageIds: ['ccdi-notice-2026-11-24'],
+  }]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].kind, 'shared_upstream_source');
+});

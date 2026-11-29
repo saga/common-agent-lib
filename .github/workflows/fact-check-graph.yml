@@ -1,0 +1,32 @@
+name: Fact Check Graph CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/agent-fact-check/python/**'
+      - '.github/workflows/fact-check-graph.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packages/agent-fact-check/python/**'
+      - '.github/workflows/fact-check-graph.yml'
+concurrency:
+  group: fact-check-graph-\${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  fact-check-graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: packages/agent-fact-check/python/pyproject.toml
+      - name: Install graph package and test dependencies
+        working-directory: packages/agent-fact-check/python
+        run: python -m pip install -e '.[dev]'
+      - name: Run graph extraction tests
+        working-directory: packages/agent-fact-check/python
+        run: pytest
