@@ -1,6 +1,8 @@
 ---
 name: fact-check
 description: Verify factual claims in financial-services research, technology reports, academic papers and other evidence-heavy documents. Use when checking citations, statistics, market claims, technical capabilities, scientific findings, regulatory statements or reports with missing references.
+metadata:
+  kind: capability
 ---
 
 # Document Fact Check
