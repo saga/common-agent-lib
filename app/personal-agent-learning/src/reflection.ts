@@ -1,4 +1,4 @@
-import { CopilotClient } from '@github/copilot-sdk';
+import { CopilotClient } from '@microsoft/copilot-sdk';
 import {
   CopilotAgentRuntime,
 } from '@saga/copilot-agent-runtime';
