@@ -1,7 +1,7 @@
 import {
   CopilotClient,
   type CopilotSession,
-} from '@github/copilot-sdk';
+} from '@microsoft/copilot-sdk';
 
 export type CopilotCreateSessionConfig =
   Parameters<CopilotClient['createSession']>[0];
