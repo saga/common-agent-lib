@@ -208,6 +208,7 @@ async function runCopilotReflector(
   const runtime = new CopilotAgentRuntime({
     createClient: () => new CopilotClient({
       mode: 'empty',
+      github: { useLoggedInUser: true },
       runtime: RuntimeConnection.forInProcess({ baseDirectory: copilotHome }),
     }),
   });
