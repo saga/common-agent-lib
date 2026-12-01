@@ -9,7 +9,7 @@ import {
   isCopilotWaitTimeout,
   resumeOrCreateCopilotSession,
 } from '../src/index.js';
-import type { CopilotClient, CopilotSession } from '@github/copilot-sdk';
+import type { CopilotClient, CopilotSession } from '@microsoft/copilot-sdk';
 import type {
   CopilotCreateSessionConfig,
   CopilotResumeSessionConfig,

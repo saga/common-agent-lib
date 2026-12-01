@@ -1,7 +1,7 @@
 import {
   CopilotClient,
   type CopilotSession,
-} from '@github/copilot-sdk';
+} from '@microsoft/copilot-sdk';
 
 export type CopilotCreateSessionConfig =
   Parameters<CopilotClient['createSession']>[0];
@@ -19,8 +19,8 @@ export type CopilotSessionResult =
  * Apply the selected callbacks to both createSession and resumeSession config objects.
  */
 export interface CopilotSessionPolicy {
-  onPermissionRequest?: CopilotCreateSessionConfig["onPermissionRequest"];
-  onMcpAuthRequest?: CopilotCreateSessionConfig["onMcpAuthRequest"];
+  onPermissionRequest?: NonNullable<CopilotCreateSessionConfig["permissions"]>["onRequest"];
+  onMcpAuthRequest?: NonNullable<CopilotCreateSessionConfig["mcp"]>["onAuthRequest"];
 }
 
 /** Per-model usage delta, normalized across Copilot SDK metric/event shapes. */
@@ -332,7 +332,7 @@ export class CopilotAgentRuntime {
 
   constructor(options: CopilotAgentRuntimeOptions = {}) {
     this.abortIdleGraceMs = options.abortIdleGraceMs ?? 10_000;
-    this.createClient = options.createClient ?? (() => new CopilotClient());
+    this.createClient = options.createClient ?? (() => new CopilotClient({ mode: "coding-agent" }));
   }
 
   /**

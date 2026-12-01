@@ -54,7 +54,7 @@ for (const name of packageNames) {
 
 const copilotRuntime = readManifest(join(commonDir, 'packages/copilot-agent-runtime/package.json'));
 const codeBuddyRuntime = readManifest(join(commonDir, 'packages/codebuddy-agent-runtime/package.json'));
-if (copilotRuntime.dependencies?.['@github/copilot-sdk'] !== '^1.0.15') {
+if (copilotRuntime.dependencies?.['@microsoft/copilot-sdk'] !== '^2.0.4') {
   throw new Error('The shared Copilot runtime SDK range changed; re-check the pinned host version before continuing.');
 }
 if (codeBuddyRuntime.dependencies?.['@tencent-ai/agent-sdk'] !== '0.3.276') {
@@ -71,7 +71,7 @@ run('npm', [
   'install',
   '--no-save',
   '--package-lock=false',
-  '@github/copilot-sdk@1.0.17',
+  '@microsoft/copilot-sdk@1.0.17',
   '@tencent-ai/agent-sdk@0.3.276',
 ], commonDir);
 

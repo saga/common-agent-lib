@@ -1,4 +1,4 @@
-import { CopilotClient } from '@github/copilot-sdk';
+import { CopilotClient, RuntimeConnection } from '@microsoft/copilot-sdk';
 import {
   CopilotAgentRuntime,
 } from '@saga/copilot-agent-runtime';
@@ -208,18 +208,18 @@ async function runCopilotReflector(
   const runtime = new CopilotAgentRuntime({
     createClient: () => new CopilotClient({
       mode: 'empty',
-      baseDirectory: copilotHome,
+      github: { useLoggedInUser: true },
+      runtime: RuntimeConnection.forInProcess({ baseDirectory: copilotHome }),
     }),
   });
   try {
     const session = await runtime.createSession({
       ...(model ? { model } : {}),
-      streaming: true,
+      events: { streaming: true },
       // Do not rely on client mode alone: make the session's tool surface empty
       // and fail closed if the runtime ever requests a permission decision.
-      availableTools: [],
-      tools: [],
-      onPermissionRequest: async () => ({ kind: 'reject' }),
+      tools: { availableTools: [], definitions: [] },
+      permissions: { onRequest: async () => ({ kind: 'reject' }) },
     });
     const turn = await runtime.runTurn({
       turnId: newId('reflect-turn'),

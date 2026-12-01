@@ -6,12 +6,12 @@
 
 | Package | 解决什么问题 | 依赖 |
 | --- | --- | --- |
-| `@saga/copilot-agent-runtime` | Copilot SDK client / session / turn / streaming / reasoning / timeout / abort / concurrency / usage delta / session recovery / permission 与 MCP auth 回调契约 | `@github/copilot-sdk` |
+| `@saga/copilot-agent-runtime` | Copilot SDK client / session / turn / streaming / reasoning / timeout / abort / concurrency / usage delta / session recovery / permission 与 MCP auth 回调契约 | `@microsoft/copilot-sdk` |
 | `@saga/codebuddy-agent-runtime` | CodeBuddy/WorkBuddy SDK query、无工具安全默认值、结构化 JSON、timeout/abort、显式 session resume、上下文窗口档位校验、session ID 与 token 用量规范化 | `@tencent-ai/agent-sdk` |
 | `@saga/agent-tracing` | Agent 轨迹记录、trace/span 关联、Token Usage 聚合、Artifact Reference、敏感信息脱敏、事件载荷限制、SQLite 持久化与查询 | `@saga/agent-contracts` + `node:sqlite` |
 | `@saga/agent-stage-cache` | 阶段级输入指纹、输出完整性、语义校验、原子写入、并发去重与 Manifest 更新 | 无 |
 | **@saga/document-core** | 文档统一契约、预算分批、逻辑分页、翻译结果校验 | 无 |
-| `@saga/agent-fact-check` | Claim / Relation 核查、人工审核的本地 Trust Sources、可选 Challenger、Evidence Ledger、可信度、跨文档一致性、Audit Validator、Evaluation、SQLite 持久化和隔离 Copilot Worker | `@github/copilot-sdk` + Node 内置 `node:sqlite` |
+| `@saga/agent-fact-check` | Claim / Relation 核查、人工审核的本地 Trust Sources、可选 Challenger、Evidence Ledger、可信度、跨文档一致性、Audit Validator、Evaluation、SQLite 持久化和隔离 Copilot Worker | `@microsoft/copilot-sdk` + Node 内置 `node:sqlite` |
 | `@saga/agent-context` | 确定性 Context 组装、预算控制、来源保留、重复项和省略原因 | 无 |
 | `@saga/agent-context-explorer` | LLM 请求/响应检查、saga AgentEvent / Trajectory 适配、Session 时间轴、Tool 生命周期、Usage / Context Usage、Provenance、Compaction 分析、Ant Design + Ant Design X Debugger | React, antd, @ant-design/x (peer) |
 | `@saga/agent-knowledge` | Knowledge schema、provenance、抽取契约、catalog、deterministic retrieval、safe rendering | `zod` |

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { CopilotFactCheckWorker } from '../src/workers/copilot.js';
 import type { CopilotFactCheckRuntimePort } from '../src/index.js';
-import type { CopilotClient } from '@github/copilot-sdk';
+import type { CopilotClient } from '@microsoft/copilot-sdk';
 type CopilotCreateSessionConfig = Parameters<CopilotClient['createSession']>[0];
 import type { FactCheckWorkItem, ImmutableInputRef } from '../src/workers.js';
 

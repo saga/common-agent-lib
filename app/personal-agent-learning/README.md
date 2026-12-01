@@ -17,7 +17,7 @@
 
 | 作用 | 本工具依赖 | SDK 版本和来源 |
 |---|---|---|
-| Copilot Runtime | `@saga/copilot-agent-runtime@0.1.0` | 内部依赖 `@github/copilot-sdk ^1.0.15`；本工具固定 `@github/copilot-sdk 1.0.17`，与 `agentic-data-architect/package-lock.json` 一致 |
+| Copilot Runtime | `@saga/copilot-agent-runtime@0.1.0` | 内部依赖 `@microsoft/copilot-sdk ^2.0.4`；本工具固定 `@microsoft/copilot-sdk 1.0.17`，与 `agentic-data-architect/package-lock.json` 一致 |
 | CodeBuddy Runtime | `@saga/codebuddy-agent-runtime@0.1.0` | 内部精确依赖 `@tencent-ai/agent-sdk 0.3.276`，与 common-agent-lib 的验证基线一致 |
 | Trace / SQLite | `@saga/agent-tracing@0.1.0` | 由 `@saga/agent-contracts@0.1.0` 提供 Trace Event / Usage Schema |
 | Contracts | `@saga/agent-contracts@0.1.0` | provider-neutral contracts |
