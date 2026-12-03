@@ -54,6 +54,26 @@ const workerSession = await copilotClient.createSession({
 
 The example's `auditSink`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, and `copilotClient` belong to the host application.
 
+## HTTP service
+
+The package can run as a traditional HTTP service without Express or Fastify. It uses Node's built-in HTTP server and requires the host to provide an authorization callback; requests are rejected when the callback returns false.
+
+```ts
+import { createAdvisorHttpServer } from "@saga/advisor-service";
+
+const server = createAdvisorHttpServer(advisor, {
+  authorize: async (request) => verifyWorkerServiceIdentity(request),
+  maxBodyBytes: 1_000_000,
+});
+
+server.listen(4318, "127.0.0.1");
+```
+
+- `GET /health`: minimal liveness response.
+- `POST /v1/consult`: authorized structured consultation.
+- Client disconnects abort the corresponding Advisor session.
+- The host owns network binding, TLS termination, identity verification, rate limiting and durable quotas.
+
 ## API
 
 ### AdvisorService

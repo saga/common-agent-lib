@@ -4,3 +4,4 @@ export * from "./context.js";
 export * from "./response.js";
 export * from "./advisor-service.js";
 export * from "./tool.js";
+export * from "./http-server.js";
