@@ -14,6 +14,8 @@ test("normalizes Copilot assistant.usage and preserves provider-reported values"
     cacheReadTokens: 20,
     cacheWriteTokens: 5,
     cost: 1.5,
+    aiCreditsStatus: "reported",
+    copilotUsage: { totalNanoAiu: 250_000_000 },
   });
   assert.deepEqual(call, {
     model: "gpt-5.4",
@@ -23,6 +25,8 @@ test("normalizes Copilot assistant.usage and preserves provider-reported values"
     cacheReadTokens: 20,
     cacheWriteTokens: 5,
     premiumRequestMultiplier: 1.5,
+    totalNanoAiu: 250_000_000,
+    aiCreditsStatus: "reported",
   });
 });
 
@@ -35,6 +39,7 @@ test("aggregates only reported fields and does not invent monetary cost", () => 
   assert.equal(summary.inputTokens, 150);
   assert.equal(summary.outputTokens, 30);
   assert.equal(summary.premiumRequestMultiplier, 1.5);
+  assert.equal(summary.totalNanoAiu, undefined);
   assert.equal("costUsd" in summary, false);
 });
 
