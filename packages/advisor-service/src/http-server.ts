@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { AdvisorBudgetExceededError } from "./advisor-service.js";
+import { AdvisorBudgetExceededError } from "./budget-store.js";
 import { AdvisorContextError } from "./context.js";
 import type { AdvisorContext, AdvisorConsultationRequest } from "./types.js";
 import type { AdvisorService } from "./advisor-service.js";
