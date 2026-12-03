@@ -27,10 +27,16 @@ export function normalizeAdvisorUsageCall(value: unknown): AdvisorUsageCall | un
     const parsed = nonNegativeNumber(value[source]);
     if (parsed !== undefined) Object.assign(call, { [target]: parsed });
   }
+  const copilotUsage = isRecord(value.copilotUsage) ? value.copilotUsage : undefined;
+  const totalNanoAiu = nonNegativeNumber(copilotUsage?.totalNanoAiu);
+  if (totalNanoAiu !== undefined) call.totalNanoAiu = totalNanoAiu;
+  if (typeof value.aiCreditsStatus === "string") call.aiCreditsStatus = value.aiCreditsStatus;
   return call;
 }
 
-function sum(calls: readonly AdvisorUsageCall[], field: keyof Omit<AdvisorUsageCall, "model">): number | undefined {
+type NumericUsageField = "inputTokens" | "outputTokens" | "reasoningTokens" | "cacheReadTokens" | "cacheWriteTokens" | "premiumRequestMultiplier" | "totalNanoAiu";
+
+function sum(calls: readonly AdvisorUsageCall[], field: NumericUsageField): number | undefined {
   const values = calls
     .map((call) => call[field])
     .filter((value): value is number => typeof value === "number");
@@ -48,5 +54,6 @@ export function summarizeAdvisorUsage(calls: readonly AdvisorUsageCall[]): Advis
     cacheReadTokens: sum(calls, "cacheReadTokens"),
     cacheWriteTokens: sum(calls, "cacheWriteTokens"),
     premiumRequestMultiplier: sum(calls, "premiumRequestMultiplier"),
+    totalNanoAiu: sum(calls, "totalNanoAiu"),
   };
 }
