@@ -65,6 +65,7 @@ import { createAdvisorHttpServer } from "@saga/advisor-service";
 
 const server = createAdvisorHttpServer(advisor, {
   authorize: async (request) => verifyWorkerServiceIdentity(request),
+  getBudgetKey: async (request, body) => resolveAuthorizedRunBudgetKey(request, body),
   maxBodyBytes: 1_000_000,
 });
 
@@ -75,7 +76,7 @@ server.listen(4318, "127.0.0.1");
 - `POST /v1/consult`: authorized structured consultation.
 - Client disconnects abort the corresponding Advisor session.
 - The host owns network binding, TLS termination, identity verification, rate limiting and caller-to-Run authorization.
-- Configure `getBudgetKey(request, body)` to derive the quota key from the authenticated caller and a host-validated Run identifier. A client-supplied `budgetKey` is ignored; never let callers choose arbitrary keys to bypass quotas.
+- `getBudgetKey(request, body)` is required so the host makes an explicit quota-scope decision; derive the key from the authenticated caller and a host-validated Run identifier, or deliberately return `undefined` when no Run quota applies. A client-supplied `budgetKey` is ignored; never let callers choose arbitrary keys to bypass quotas.
 
 ## API
 
