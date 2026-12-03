@@ -7,10 +7,7 @@ import {
 import { renderAdvisorContext } from "./context.js";
 import { resolveAdvisorProfile } from "./profiles.js";
 import { ADVISOR_RESPONSE_SCHEMA, parseAdvisorResponse } from "./response.js";
-import {
-  AdvisorBudgetExceededError,
-  InMemoryAdvisorBudgetStore,
-} from "./budget-store.js";
+import { InMemoryAdvisorBudgetStore } from "./budget-store.js";
 import { normalizeAdvisorUsageCall, summarizeAdvisorUsage } from "./usage.js";
 import type {
   AdvisorConsultationEvent,
