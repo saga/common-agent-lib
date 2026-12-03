@@ -7,20 +7,21 @@ import {
 import { renderAdvisorContext } from "./context.js";
 import { resolveAdvisorProfile } from "./profiles.js";
 import { ADVISOR_RESPONSE_SCHEMA, parseAdvisorResponse } from "./response.js";
+import {
+  AdvisorBudgetExceededError,
+  InMemoryAdvisorBudgetStore,
+} from "./budget-store.js";
+import { normalizeAdvisorUsageCall, summarizeAdvisorUsage } from "./usage.js";
 import type {
   AdvisorConsultationEvent,
   AdvisorConsultationRequest,
   AdvisorConsultationResult,
   AdvisorProfile,
   AdvisorServiceOptions,
+  AdvisorUsageCall,
 } from "./types.js";
 
-export class AdvisorBudgetExceededError extends Error {
-  constructor(key: string, limit: number) {
-    super(`Advisor consultation budget exceeded for '${key}' (limit: ${limit}).`);
-    this.name = "AdvisorBudgetExceededError";
-  }
-}
+export { AdvisorBudgetExceededError } from "./budget-store.js";
 
 export interface AdvisorServiceConfig extends AdvisorServiceOptions {
   copilot?: CopilotClientOptions;
@@ -32,13 +33,18 @@ export class AdvisorService {
   private starting?: Promise<CopilotClient>;
   private closed = false;
   private readonly activeSessions = new Set<CopilotSession>();
-  private readonly consultationCounts = new Map<string, number>();
   private readonly profiles: readonly AdvisorProfile[];
   private readonly options: AdvisorServiceConfig;
+  private readonly budgetStore: NonNullable<AdvisorServiceOptions["budgetStore"]>;
 
   constructor(options: AdvisorServiceConfig = {}) {
     this.options = options;
     this.profiles = options.profiles ?? [];
+    this.budgetStore = options.budgetStore ?? new InMemoryAdvisorBudgetStore();
+    const limit = options.maxConsultationsPerRun ?? 5;
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw new Error("maxConsultationsPerRun must be a positive integer.");
+    }
   }
 
   private async getClient(): Promise<CopilotClient> {
@@ -83,9 +89,16 @@ export class AdvisorService {
     }
   }
 
-  /** Clear the in-memory budget counter for a completed or explicitly reset Run. */
-  resetBudget(budgetKey: string): void {
-    this.consultationCounts.delete(budgetKey);
+  /** Reset a Run's budget after the host has completed or explicitly restarted that Run. */
+  async resetBudget(budgetKey: string): Promise<void> {
+    if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
+    await this.budgetStore.reset(budgetKey);
+  }
+
+  /** Read the number of consultation attempts reserved for a Run. */
+  async getBudgetUsage(budgetKey: string): Promise<number> {
+    if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
+    return this.budgetStore.getUsage(budgetKey);
   }
 
   async consult(request: AdvisorConsultationRequest): Promise<AdvisorConsultationResult> {
@@ -98,20 +111,24 @@ export class AdvisorService {
     const profile = resolveAdvisorProfile(request.profile, this.profiles);
     const model = profile.model ?? this.options.defaultModel ?? "auto";
     const startedAt = Date.now();
-    const budgetKey = request.budgetKey;
+    const budgetKey = request.budgetKey?.trim();
+    const budgetLimit = this.options.maxConsultationsPerRun ?? 5;
+    if (request.budgetKey !== undefined && !budgetKey) {
+      throw new Error("budgetKey must not be empty.");
+    }
     if (budgetKey) {
-      const current = this.consultationCounts.get(budgetKey) ?? 0;
-      const limit = this.options.maxConsultationsPerRun ?? 5;
-      if (current >= limit) throw new AdvisorBudgetExceededError(budgetKey, limit);
-      this.consultationCounts.set(budgetKey, current + 1);
+      // Reservation is atomic and counts attempts, including failed calls.
+      await this.budgetStore.reserve(budgetKey, budgetLimit);
     }
 
     await this.emit({ type: "started", consultationId, profileId: profile.id, model });
     let session: CopilotSession | undefined;
+    const usageCalls: AdvisorUsageCall[] = [];
     try {
       const client = await this.getClient();
       session = await client.createSession({
         model,
+        events: { streaming: true },
         inference: {
           reasoningEffort: profile.reasoningEffort
             ?? this.options.defaultReasoningEffort
@@ -125,6 +142,10 @@ export class AdvisorService {
         tools: { availableTools: [] },
       });
       this.activeSessions.add(session);
+      session.on("assistant.usage", (event) => {
+        const call = normalizeAdvisorUsageCall(event.data);
+        if (call) usageCalls.push(call);
+      });
 
       const prompt = [
         "Review the following Worker decision independently.",
@@ -164,12 +185,14 @@ export class AdvisorService {
         }
         const response = parseAdvisorResponse(message?.data?.content);
         const durationMs = Date.now() - startedAt;
+        const usage = summarizeAdvisorUsage(usageCalls);
         const result: AdvisorConsultationResult = {
           consultationId,
           profileId: profile.id,
           profileName: profile.name,
           model,
           durationMs,
+          usage,
           response,
         };
         await this.emit({
@@ -178,6 +201,7 @@ export class AdvisorService {
           profileId: profile.id,
           model,
           durationMs,
+          usage,
         });
         return result;
       } finally {
@@ -190,6 +214,7 @@ export class AdvisorService {
         profileId: profile.id,
         model,
         durationMs: Date.now() - startedAt,
+        usage: summarizeAdvisorUsage(usageCalls),
         error: error instanceof Error ? error.message : String(error),
       });
       throw error;
