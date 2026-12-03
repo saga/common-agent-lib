@@ -174,7 +174,7 @@ export function createAdvisorHttpServer(
       } else if (error instanceof HttpInputError || error instanceof AdvisorContextError) {
         sendJson(response, 400, { error: "invalid_request", message: error.message });
       } else if (error instanceof AdvisorBudgetExceededError) {
-        sendJson(response, 429, { error: "consultation_budget_exceeded", message: error.message });
+        sendJson(response, 429, { error: "consultation_budget_exceeded", message: "The consultation limit for this Run has been reached." });
       } else {
         sendJson(response, 502, { error: "advisor_unavailable" });
       }
