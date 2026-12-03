@@ -13,6 +13,7 @@
 | **@saga/document-core** | 文档统一契约、预算分批、逻辑分页、翻译结果校验 | 无 |
 | `@saga/agent-fact-check` | Claim / Relation 核查、人工审核的本地 Trust Sources、可选 Challenger、Evidence Ledger、可信度、跨文档一致性、Audit Validator、Evaluation、SQLite 持久化和隔离 Copilot Worker | `@github/copilot-sdk` + Node 内置 `node:sqlite` |
 | `@saga/agent-context` | 确定性 Context 组装、预算控制、来源保留、重复项和省略原因 | 无 |
+| `@saga/advisor-service` | 独立专家咨询 Session、Context Package、专业 Advisor Profiles、结构化建议、Worker Custom Tool、咨询预算与生命周期事件 | `@microsoft/copilot-sdk`（无内部 package 依赖） |
 | `@saga/agent-context-explorer` | LLM 请求/响应检查、saga AgentEvent / Trajectory 适配、Session 时间轴、Tool 生命周期、Usage / Context Usage、Provenance、Compaction 分析、Ant Design + Ant Design X Debugger | React, antd, @ant-design/x (peer) |
 | `@saga/agent-knowledge` | Knowledge schema、provenance、抽取契约、catalog、deterministic retrieval、safe rendering | `zod` |
 | `@saga/markdown-workflow` | Markdown → AST → validate → facts → Journey state / route | 无 |
@@ -77,7 +78,7 @@ capability or workflow
 - Tracing / Audit：使用 @saga/agent-tracing 统一事件记录、脱敏、载荷限额和本地持久化；不自己再造托管 tracing backend，也不把 runtime trace 当业务审计。
 - Stage cache：使用 @saga/agent-stage-cache 管理同一 Run 内的阶段结果复用和文件完整性；执行顺序、模型重试、业务状态、审批与跨主机调度仍由宿主负责。
 - Tool registry / dynamic tool search：工具发现方式正在快速变化，先保留 Tool contract / naming / schema 规范，不做新的通用 registry。
-- Multi-agent handoff / agents-as-tools：这是编排模式，不是公共业务对象；保留在具体 runtime / application 层。
+- 通用 Multi-agent handoff / agents-as-tools orchestration：这是编排模式，不做公共编排引擎；保留在具体 runtime / application 层。受限的专家咨询是独立、可复用的能力，由 `@saga/advisor-service` 提供，不接管 Worker 执行。
 - Workflow orchestration engine：不要因为出现多个 Workflow 就建立 Registry、通用编排器或 BPMN engine。当前只需要 Skill 内的高层路线 + 一个小型 parser/runtime。
 ## 这几个项目里真正重复的模式
 
