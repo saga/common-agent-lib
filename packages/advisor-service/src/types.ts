@@ -59,8 +59,12 @@ export interface AdvisorUsageCall {
   reasoningTokens?: number;
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
+  /** Provider-reported Copilot charge in nano-AI units; not a currency amount. */
+  totalNanoAiu?: number;
   /** Copilot premium-request multiplier. This is not a currency amount. */
   premiumRequestMultiplier?: number;
+  /** Provider billing availability, when reported by the SDK. */
+  aiCreditsStatus?: string;
 }
 
 export interface AdvisorUsageSummary {
@@ -72,6 +76,8 @@ export interface AdvisorUsageSummary {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   premiumRequestMultiplier?: number;
+  /** Sum of provider-reported nano-AI units; do not present as USD. */
+  totalNanoAiu?: number;
 }
 
 export interface AdvisorFinding {
