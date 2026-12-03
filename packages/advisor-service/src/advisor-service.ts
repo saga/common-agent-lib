@@ -18,7 +18,6 @@ import type {
   AdvisorUsageCall,
 } from "./types.js";
 
-export { AdvisorBudgetExceededError } from "./budget-store.js";
 
 export interface AdvisorServiceConfig extends AdvisorServiceOptions {
   copilot?: CopilotClientOptions;
