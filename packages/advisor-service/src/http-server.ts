@@ -8,6 +8,14 @@ export interface AdvisorHttpServerOptions {
   /** Required host-owned authentication/authorization check. */
   authorize: (request: IncomingMessage) => boolean | Promise<boolean>;
   maxBodyBytes?: number;
+  /**
+   * Derive a stable quota key from authenticated caller identity and host-validated Run metadata.
+   * Never trust a budget key supplied directly by the HTTP client.
+   */
+  getBudgetKey?: (
+    request: IncomingMessage,
+    body: Readonly<Record<string, unknown>>,
+  ) => string | undefined | Promise<string | undefined>;
 }
 
 class HttpInputError extends Error {}
@@ -62,7 +70,7 @@ function readJsonBody(request: IncomingMessage, maxBytes: number): Promise<unkno
   });
 }
 
-function toConsultationRequest(value: unknown, signal: AbortSignal): AdvisorConsultationRequest {
+function toConsultationRequest(value: unknown, signal: AbortSignal, budgetKey?: string): AdvisorConsultationRequest {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new HttpInputError("Request body must be a JSON object.");
   }
@@ -81,7 +89,7 @@ function toConsultationRequest(value: unknown, signal: AbortSignal): AdvisorCons
     && (typeof body.timeoutMs !== "number" || !Number.isInteger(body.timeoutMs) || body.timeoutMs < 1)) {
     throw new HttpInputError("timeoutMs must be a positive integer.");
   }
-  for (const key of ["currentDecision", "profile", "budgetKey"] as const) {
+  for (const key of ["currentDecision", "profile"] as const) {
     if (body[key] !== undefined && typeof body[key] !== "string") {
       throw new HttpInputError(`${key} must be a string.`);
     }
@@ -93,7 +101,7 @@ function toConsultationRequest(value: unknown, signal: AbortSignal): AdvisorCons
     alternatives: body.alternatives as string[] | undefined,
     context: body.context as AdvisorContext,
     profile: body.profile as string | undefined,
-    budgetKey: body.budgetKey as string | undefined,
+    budgetKey,
     timeoutMs: body.timeoutMs as number | undefined,
     signal,
   };
@@ -152,7 +160,11 @@ export function createAdvisorHttpServer(
 
     try {
       const body = await readJsonBody(request, maxBodyBytes);
-      const consultation = toConsultationRequest(body, controller.signal);
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new HttpInputError("Request body must be a JSON object.");
+      }
+      const budgetKey = await options.getBudgetKey?.(request, body as Record<string, unknown>);
+      const consultation = toConsultationRequest(body, controller.signal, budgetKey);
       const result = await service.consult(consultation);
       sendJson(response, 200, result);
     } catch (error) {
