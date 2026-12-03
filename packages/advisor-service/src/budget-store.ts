@@ -9,6 +9,11 @@ export interface AdvisorBudgetReservation {
  * Implementations must reserve atomically across concurrent callers.
  * Reservations count attempts, including failed consultations, to prevent retry-based budget bypass.
  */
+function validateReservation(budgetKey: string, limit: number): void {
+  if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
+  if (!Number.isInteger(limit) || limit < 1) throw new Error("budget limit must be a positive integer.");
+}
+
 export interface AdvisorBudgetStore {
   reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation>;
   getUsage(budgetKey: string): Promise<number>;
@@ -20,6 +25,7 @@ export class InMemoryAdvisorBudgetStore implements AdvisorBudgetStore {
   private readonly counts = new Map<string, number>();
 
   async reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation> {
+    validateReservation(budgetKey, limit);
     const used = this.counts.get(budgetKey) ?? 0;
     if (used >= limit) throw new AdvisorBudgetExceededError(budgetKey, limit, used);
     const next = used + 1;
@@ -55,6 +61,7 @@ export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
   }
 
   async reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation> {
+    validateReservation(budgetKey, limit);
     const now = new Date().toISOString();
     const row = this.db.prepare(`
       INSERT INTO advisor_consultation_budgets (budget_key, used, updated_at)
