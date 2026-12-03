@@ -148,10 +148,17 @@ export class AdvisorService {
       };
       request.signal?.addEventListener("abort", abortHandler, { once: true });
       try {
-        const message = await session.sendAndWait({
+        if (request.signal?.aborted) {
+          throw request.signal.reason ?? new Error("Consultation aborted.");
+        }
+        const pending = session.sendAndWait({
           prompt,
           responseSchema: ADVISOR_RESPONSE_SCHEMA,
         }, timeoutMs);
+        // Cover the narrow race where the signal fires after the check but before
+        // sendAndWait has registered its active turn with the runtime.
+        if (request.signal?.aborted) abortHandler();
+        const message = await pending;
         if (request.signal?.aborted) {
           throw request.signal.reason ?? new Error("Consultation aborted.");
         }
