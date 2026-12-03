@@ -32,7 +32,7 @@ const advisor = new AdvisorService({
   defaultReasoningEffort: "high",
   maxConsultationsPerRun: 4,
   budgetStore: new SqliteAdvisorBudgetStore("./data/advisor-budgets.sqlite"),
-  onEvent: (event) => auditSink.write(event),
+  onEvent: (event) => telemetrySink.write(event),
 });
 
 const consultAdvisor = createConsultAdvisorTool(advisor, {
@@ -54,7 +54,7 @@ const workerSession = await copilotClient.createSession({
 // The Worker can now call consult_advisor during its own turn.
 ```
 
-The example's `auditSink`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, and `copilotClient` belong to the host application.
+The example's `telemetrySink`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, and `copilotClient` belong to the host application.
 
 ## HTTP service
 
