@@ -28,6 +28,7 @@ export interface AdvisorServiceConfig extends AdvisorServiceOptions {
 
 export class AdvisorService {
   private client?: CopilotClient;
+  private ownsClient = false;
   private starting?: Promise<CopilotClient>;
   private closed = false;
   private readonly activeSessions = new Set<CopilotSession>();
@@ -46,19 +47,21 @@ export class AdvisorService {
     if (this.starting) return this.starting;
 
     const starting = (async () => {
+      const ownsClient = !this.options.createClient;
       const client = this.options.createClient
         ? this.options.createClient()
         : new CopilotClient({ ...this.options.copilot, mode: "empty" });
       try {
         await client.start();
         if (this.closed) {
-          await client.stop();
+          if (ownsClient) await client.stop();
           throw new Error("AdvisorService was closed while starting.");
         }
         this.client = client;
+        this.ownsClient = ownsClient;
         return client;
       } catch (error) {
-        if (!this.client) {
+        if (ownsClient && !this.client) {
           try { await client.stop(); } catch { /* preserve startup error */ }
         }
         throw error;
@@ -210,8 +213,10 @@ export class AdvisorService {
       try { await session.disconnect(); } catch { /* best effort */ }
     }));
     const client = this.client;
+    const shouldStopClient = this.ownsClient || this.options.stopClientOnClose === true;
     this.client = undefined;
-    if (client && this.options.stopClientOnClose !== false) {
+    this.ownsClient = false;
+    if (client && shouldStopClient) {
       await client.stop();
     }
   }

@@ -26,7 +26,6 @@ function profile(
     name,
     description,
     systemPrompt: `${sharedRules}\n\nSpecialist focus:\n${focus}`,
-    reasoningEffort: "high",
   };
 }
 
