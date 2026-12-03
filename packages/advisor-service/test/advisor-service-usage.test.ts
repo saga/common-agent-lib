@@ -33,6 +33,8 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
           cacheReadTokens: 25,
           cacheWriteTokens: 5,
           cost: 1.25,
+          aiCreditsStatus: "reported",
+          copilotUsage: { totalNanoAiu: 375_000_000 },
         },
       });
       return { data: { content: JSON.stringify(response) } };
@@ -65,6 +67,7 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
   assert.equal(result.usage.reasoningTokens, 10);
   assert.equal(result.usage.cacheReadTokens, 25);
   assert.equal(result.usage.premiumRequestMultiplier, 1.25);
+  assert.equal(result.usage.totalNanoAiu, 375_000_000);
   assert.equal(events.find((event) => event.type === "completed")?.usage?.inputTokens, 120);
   assert.equal(await advisor.getBudgetUsage("run-1"), 1);
 
