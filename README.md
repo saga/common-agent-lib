@@ -13,7 +13,7 @@
 | **@saga/document-core** | 文档统一契约、预算分批、逻辑分页、翻译结果校验 | 无 |
 | `@saga/agent-fact-check` | Claim / Relation 核查、人工审核的本地 Trust Sources、可选 Challenger、Evidence Ledger、可信度、跨文档一致性、Audit Validator、Evaluation、SQLite 持久化和隔离 Copilot Worker | `@github/copilot-sdk` + Node 内置 `node:sqlite` |
 | `@saga/agent-context` | 确定性 Context 组装、预算控制、来源保留、重复项和省略原因 | 无 |
-| `@saga/advisor-service` | 独立专家咨询 Session、Context Package、专业 Advisor Profiles、结构化建议、Worker Custom Tool、SQLite/可插拔持久化预算、Token Usage 归集 | `@microsoft/copilot-sdk` + Node 内置 `node:sqlite`（无内部 package 依赖） |
+| `@saga/advisor-service` | 独立专家咨询 Session、Context Package、专业 Advisor Profiles、可复用升级策略、结构化建议、Worker Custom Tool、SQLite/可插拔持久化预算、Token/AI-credit 归集 | `@microsoft/copilot-sdk` + Node 内置 `node:sqlite`（无内部 package 依赖） |
 | `@saga/agent-context-explorer` | LLM 请求/响应检查、saga AgentEvent / Trajectory 适配、Session 时间轴、Tool 生命周期、Usage / Context Usage、Provenance、Compaction 分析、Ant Design + Ant Design X Debugger | React, antd, @ant-design/x (peer) |
 | `@saga/agent-knowledge` | Knowledge schema、provenance、抽取契约、catalog、deterministic retrieval、safe rendering | `zod` |
 | `@saga/markdown-workflow` | Markdown → AST → validate → facts → Journey state / route | 无 |
