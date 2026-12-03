@@ -8,7 +8,6 @@ export interface AdvisorBudgetReservation {
   limit: number;
 }
 
-/**
 function validateReservation(budgetKey: string, limit: number): void {
   if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
   if (!Number.isInteger(limit) || limit < 1) throw new Error("budget limit must be a positive integer.");
