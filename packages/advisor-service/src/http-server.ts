@@ -12,7 +12,7 @@ export interface AdvisorHttpServerOptions {
    * Derive a stable quota key from authenticated caller identity and host-validated Run metadata.
    * Never trust a budget key supplied directly by the HTTP client.
    */
-  getBudgetKey?: (
+  getBudgetKey: (
     request: IncomingMessage,
     body: Readonly<Record<string, unknown>>,
   ) => string | undefined | Promise<string | undefined>;
