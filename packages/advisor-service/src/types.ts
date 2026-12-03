@@ -1,3 +1,5 @@
+import type { AdvisorBudgetStore } from "./budget-store.js";
+
 export type AdvisorRecommendation = "accept" | "reject" | "revise" | "insufficient_information";
 export type AdvisorSeverity = "critical" | "high" | "medium" | "low";
 export type AdvisorReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -44,10 +46,32 @@ export interface AdvisorConsultationRequest {
   alternatives?: readonly string[];
   context: AdvisorContext;
   profile?: AdvisorProfileId | string;
-  /** Shared key used to enforce a per-Run consultation limit. */
+  /** Stable, host-owned Run identifier used by the configured budget store. */
   budgetKey?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
+}
+
+export interface AdvisorUsageCall {
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  /** Copilot premium-request multiplier. This is not a currency amount. */
+  premiumRequestMultiplier?: number;
+}
+
+export interface AdvisorUsageSummary {
+  callCount: number;
+  calls: readonly AdvisorUsageCall[];
+  inputTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  premiumRequestMultiplier?: number;
 }
 
 export interface AdvisorFinding {
@@ -74,6 +98,7 @@ export interface AdvisorConsultationResult {
   profileName: string;
   model: string;
   durationMs: number;
+  usage: AdvisorUsageSummary;
   response: AdvisorResponse;
 }
 
@@ -83,6 +108,7 @@ export interface AdvisorConsultationEvent {
   profileId: string;
   model?: string;
   durationMs?: number;
+  usage?: AdvisorUsageSummary;
   error?: string;
 }
 
@@ -92,6 +118,8 @@ export interface AdvisorServiceOptions {
   defaultTimeoutMs?: number;
   maxContextChars?: number;
   maxConsultationsPerRun?: number;
+  /** Supply SQLite or a host-owned distributed store for cross-process Run budgets. */
+  budgetStore?: AdvisorBudgetStore;
   profiles?: readonly AdvisorProfile[];
   /** Optional event sink. Failures in the sink never fail a consultation. */
   onEvent?: (event: AdvisorConsultationEvent) => void | Promise<void>;
