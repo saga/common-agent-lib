@@ -25,7 +25,7 @@ async function withServer<T>(
 }
 
 test("health endpoint is available without exposing service details", async () => {
-  const service = {} as AdvisorService;
+  const service = {} as unknown as AdvisorService;
   await withServer(service, () => false, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/health`);
     assert.equal(response.status, 200);
