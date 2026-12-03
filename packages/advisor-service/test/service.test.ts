@@ -17,6 +17,7 @@ function fakeClient() {
   const calls: Array<Record<string, unknown>> = [];
   const session = {
     sessionId: "advisor-session-1",
+    on: () => () => undefined,
     sendAndWait: async (options: Record<string, unknown>) => {
       calls.push(options);
       return { data: { content: JSON.stringify(answer) } };
