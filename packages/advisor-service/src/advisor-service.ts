@@ -87,14 +87,16 @@ export class AdvisorService {
 
   /** Reset a Run's budget after the host has completed or explicitly restarted that Run. */
   async resetBudget(budgetKey: string): Promise<void> {
-    if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
-    await this.budgetStore.reset(budgetKey);
+    const key = budgetKey.trim();
+    if (!key) throw new Error("budgetKey must not be empty.");
+    await this.budgetStore.reset(key);
   }
 
   /** Read the number of consultation attempts reserved for a Run. */
   async getBudgetUsage(budgetKey: string): Promise<number> {
-    if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
-    return this.budgetStore.getUsage(budgetKey);
+    const key = budgetKey.trim();
+    if (!key) throw new Error("budgetKey must not be empty.");
+    return this.budgetStore.getUsage(key);
   }
 
   async consult(request: AdvisorConsultationRequest): Promise<AdvisorConsultationResult> {
