@@ -38,7 +38,7 @@ export class InMemoryAdvisorBudgetStore implements AdvisorBudgetStore {
 
 /**
  * Durable, cross-process budget counter backed by Node's built-in SQLite.
- * Keep the database on a filesystem shared by the service instances that must share a quota.
+ * Use a local filesystem on one host; use a distributed AdvisorBudgetStore across hosts.
  */
 export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
   private readonly db: DatabaseSync;
