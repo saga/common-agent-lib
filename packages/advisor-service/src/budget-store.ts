@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+
 export interface AdvisorBudgetReservation {
   used: number;
   limit: number;
@@ -39,10 +41,9 @@ export class InMemoryAdvisorBudgetStore implements AdvisorBudgetStore {
  * Keep the database on a filesystem shared by the service instances that must share a quota.
  */
 export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
-  private readonly db: import("node:sqlite").DatabaseSync;
+  private readonly db: DatabaseSync;
 
   constructor(databasePath: string) {
-    const { DatabaseSync } = requireSqlite();
     this.db = new DatabaseSync(databasePath);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS advisor_consultation_budgets (
@@ -99,8 +100,3 @@ export class AdvisorBudgetExceededError extends Error {
   }
 }
 
-// Keep node:sqlite as a runtime-only dependency and avoid loading it for in-memory use.
-function requireSqlite(): typeof import("node:sqlite") {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return require("node:sqlite") as typeof import("node:sqlite");
-}
