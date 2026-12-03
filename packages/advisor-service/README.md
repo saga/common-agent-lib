@@ -85,7 +85,7 @@ server.listen(4318, "127.0.0.1");
 - `resetBudget(budgetKey)`: resets a Run quota in the configured store.
 - `getBudgetUsage(budgetKey)`: reads the number of reserved consultation attempts.
 - `InMemoryAdvisorBudgetStore`: process-local default for development and single-process use.
-- `SqliteAdvisorBudgetStore`: durable quota counter shared by service instances using the same SQLite database. Call its `close()` when the owning host shuts down. Implement `AdvisorBudgetStore` for a shared database or distributed quota service when instances run on separate hosts.
+- `SqliteAdvisorBudgetStore`: durable quota counter shared by service processes on the same host and local filesystem. Call its `close()` when the owning host shuts down. Implement `AdvisorBudgetStore` with a distributed database or quota service when instances run on separate hosts.
 - `close()`: aborts active consultations and stops the internally owned Copilot client.
 
 Options include default model, reasoning effort, timeout, maximum context characters, maximum consultations per Run, a pluggable budget store, custom profiles, and a best-effort event sink.
