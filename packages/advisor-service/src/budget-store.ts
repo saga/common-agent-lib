@@ -1,4 +1,7 @@
-import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
+import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
+
+const require = createRequire(import.meta.url);
 
 export interface AdvisorBudgetReservation {
   used: number;
@@ -6,14 +9,15 @@ export interface AdvisorBudgetReservation {
 }
 
 /**
- * Implementations must reserve atomically across concurrent callers.
- * Reservations count attempts, including failed consultations, to prevent retry-based budget bypass.
- */
 function validateReservation(budgetKey: string, limit: number): void {
   if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
   if (!Number.isInteger(limit) || limit < 1) throw new Error("budget limit must be a positive integer.");
 }
 
+/**
+ * Implementations must reserve atomically across concurrent callers.
+ * Reservations count attempts, including failed consultations, to prevent retry-based budget bypass.
+ */
 export interface AdvisorBudgetStore {
   reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation>;
   getUsage(budgetKey: string): Promise<number>;
@@ -47,9 +51,10 @@ export class InMemoryAdvisorBudgetStore implements AdvisorBudgetStore {
  * Use a local filesystem on one host; use a distributed AdvisorBudgetStore across hosts.
  */
 export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
-  private readonly db: DatabaseSync;
+  private readonly db: DatabaseSyncType;
 
   constructor(databasePath: string) {
+    const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
     this.db = new DatabaseSync(databasePath);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS advisor_consultation_budgets (
