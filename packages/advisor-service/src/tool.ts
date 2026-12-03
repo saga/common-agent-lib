@@ -5,6 +5,7 @@ import type {
   AdvisorProfileId,
 } from "./types.js";
 import { AdvisorService } from "./advisor-service.js";
+import { ADVISOR_CONSULTATION_POLICY } from "./policy.js";
 
 export interface ConsultAdvisorToolArgs {
   question: string;
@@ -33,6 +34,7 @@ export function createConsultAdvisorTool(
       "Use this during execution when important uncertainty, competing approaches or material risk appears.",
       "The advisor receives the current authorized task context and returns a structured recommendation. You remain responsible for deciding whether to adopt it.",
       "Do not call for routine work or repeat a consultation without materially new evidence.",
+      ADVISOR_CONSULTATION_POLICY,
     ].join(" "),
     parameters: {
       type: "object",
