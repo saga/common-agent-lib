@@ -23,6 +23,7 @@ Runtime dependency: `@microsoft/copilot-sdk`.
 ```ts
 import {
   AdvisorService,
+  ADVISOR_CONSULTATION_POLICY,
   SqliteAdvisorBudgetStore,
   createConsultAdvisorTool,
 } from "@saga/advisor-service";
@@ -48,6 +49,7 @@ const consultAdvisor = createConsultAdvisorTool(advisor, {
 
 const workerSession = await copilotClient.createSession({
   model: "gpt-5.4",
+  systemMessage: { mode: "append", content: ADVISOR_CONSULTATION_POLICY },
   tools: { definitions: [consultAdvisor] },
 });
 
@@ -55,6 +57,10 @@ const workerSession = await copilotClient.createSession({
 ```
 
 The example's `telemetrySink`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, and `copilotClient` belong to the host application.
+
+## Consultation policy
+
+`ADVISOR_CONSULTATION_POLICY` is a provider-neutral prompt fragment for the Worker Agent. It tells the Worker when escalation is worthwhile (irreversible contracts, security boundaries, data migrations, financial invariants and material uncertainty), and what to do with the advice. Add it to the Worker's system instructions whether the Worker uses Copilot, CodeBuddy/WorkBuddy, OpenAI or another runtime. It is guidance for model behavior, not an authorization or policy enforcement boundary.
 
 ## HTTP service
 
