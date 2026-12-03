@@ -23,6 +23,7 @@ Runtime dependency: `@microsoft/copilot-sdk`.
 ```ts
 import {
   AdvisorService,
+  SqliteAdvisorBudgetStore,
   createConsultAdvisorTool,
 } from "@saga/advisor-service";
 
@@ -30,6 +31,7 @@ const advisor = new AdvisorService({
   defaultModel: "auto",
   defaultReasoningEffort: "high",
   maxConsultationsPerRun: 4,
+  budgetStore: new SqliteAdvisorBudgetStore("./data/advisor-budgets.sqlite"),
   onEvent: (event) => auditSink.write(event),
 });
 
@@ -72,19 +74,23 @@ server.listen(4318, "127.0.0.1");
 - `GET /health`: minimal liveness response.
 - `POST /v1/consult`: authorized structured consultation.
 - Client disconnects abort the corresponding Advisor session.
-- The host owns network binding, TLS termination, identity verification, rate limiting and durable quotas.
+- The host owns network binding, TLS termination, identity verification, rate limiting and caller-to-Run authorization.
+- Configure `getBudgetKey(request, body)` to derive the quota key from the authenticated caller and a host-validated Run identifier. A client-supplied `budgetKey` is ignored; never let callers choose arbitrary keys to bypass quotas.
 
 ## API
 
 ### AdvisorService
 
 - `consult(request)`: starts a separate, tool-less Copilot session and returns a validated recommendation.
-- `resetBudget(budgetKey)`: resets the in-memory consultation counter for a Run.
+- `resetBudget(budgetKey)`: resets a Run quota in the configured store.
+- `getBudgetUsage(budgetKey)`: reads the number of reserved consultation attempts.
+- `InMemoryAdvisorBudgetStore`: process-local default for development and single-process use.
+- `SqliteAdvisorBudgetStore`: durable quota counter shared by service instances using the same SQLite database. Call its `close()` when the owning host shuts down. Implement `AdvisorBudgetStore` for a shared database or distributed quota service when instances run on separate hosts.
 - `close()`: aborts active consultations and stops the internally owned Copilot client.
 
-Options include default model, reasoning effort, timeout, maximum context characters, maximum consultations per Run, custom profiles, and a best-effort event sink.
+Options include default model, reasoning effort, timeout, maximum context characters, maximum consultations per Run, a pluggable budget store, custom profiles, and a best-effort event sink.
 
-A budget key is optional. When supplied, its consultation count is enforced in memory by this service instance. It is not a durable cross-process quota. Persisted budgets belong to the host.
+A budget key is optional at the in-process API boundary. When supplied, the configured store atomically reserves one attempt before the model call. Failed and timed-out calls still consume a reservation, preventing retries from bypassing the limit. The default in-memory store is process-local; use `SqliteAdvisorBudgetStore` for durable cross-process limits on a shared filesystem, or implement `AdvisorBudgetStore` for a distributed store. Reset a key only when the host has deliberately ended or restarted that Run. Budget keys must be stable and host-owned.
 
 ### Context ownership
 
@@ -103,7 +109,7 @@ The result contains:
 - alternatives, assumptions and unresolved questions
 - confidence from 0 to 1
 
-Confidence is the Advisor's self-assessment, not a calibrated probability.
+Confidence is the Advisor's self-assessment, not a calibrated probability. The result also includes `usage`: per-call model usage plus aggregate input/output/reasoning/cache token counts when reported.
 
 ### Model and reasoning
 
@@ -113,9 +119,9 @@ The Advisor profile can override the default model and reasoning effort. Otherwi
 
 Call `close()` when the owning application shuts down. Each consultation disconnects and deletes its ephemeral session after completion. Event callbacks are best-effort and cannot fail the consultation.
 
-The SDK's model usage metrics are not yet normalized into this package's result contract. The event sink records consultation lifecycle, model, duration and failures; token/cost accounting should be added only against the SDK's provider-reported usage fields, without estimating from text length.
+The service subscribes to Copilot SDK `assistant.usage` events and includes per-call usage in the result and completed/failed lifecycle events. It aggregates input, output, reasoning, cache-read and cache-write tokens. Cache counts are subsets of input tokens and are not added again. Copilot SDK `cost` is a premium-request multiplier, not a USD amount; this package exposes it as `premiumRequestMultiplier` and deliberately does not estimate monetary cost from token counts. Missing provider metrics remain undefined rather than being reported as zero.
 
-This package is a consultation capability, not an HTTP server, A2A server, durable job queue, policy engine, approval service or audit system. Hosts may expose it over HTTP or A2A separately when deployment boundaries require that.
+This package is a consultation capability, not an A2A server, durable job queue, policy engine, approval service or audit system. The optional HTTP adapter is a thin transport wrapper; hosts retain identity, authorization, TLS, rate-limit and audit responsibilities.
 
 ## Verification
 
