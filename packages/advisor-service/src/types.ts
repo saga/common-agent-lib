@@ -112,6 +112,37 @@ export interface AdvisorResponse {
   confidence: number;
 }
 
+export type AdvisorUnavailableReason =
+  | "redacted"
+  | "provider_refusal"
+  | "unstructured_response"
+  | "upstream_unavailable";
+
+export interface AdvisorUnavailableResult {
+  status: "advice_unavailable";
+  consultationId: string;
+  profileId: string;
+  profileName: string;
+  model: string;
+  durationMs: number;
+  reason: AdvisorUnavailableReason;
+  usage: AdvisorUsageSummary;
+  metadata: Record<string, unknown>;
+}
+
+export interface AdvisorBudgetExhaustedResult {
+  status: "budget_exhausted";
+  consultationId: string;
+  reason: "consultation_count" | "provider_cost";
+  usage: AdvisorUsageSummary;
+  metadata: Record<string, unknown>;
+}
+
+export type AdvisorConsultationOutcome =
+  | AdvisorConsultationResult
+  | AdvisorUnavailableResult
+  | AdvisorBudgetExhaustedResult;
+
 export interface AdvisorConsultationResult {
   status: "completed";
   consultationId: string;
