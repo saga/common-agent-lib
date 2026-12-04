@@ -53,7 +53,7 @@ export function createConsultAdvisorTool(
           description: "Optional expert profile ID, including application-defined profiles.",
         },
       },
-      required: ["question"],
+      required: [],
     },
     handler: async (args) => {
       const context = await options.getContext(args);
