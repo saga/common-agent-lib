@@ -81,6 +81,7 @@ export function createConsultAdvisorTool(
         profile: args.profile ?? options.defaultProfile,
         budgetKey: options.getBudgetKey?.(invocation),
         timeoutMs: options.timeoutMs,
+        signal: invocation.signal,
       });
       return result;
     },
