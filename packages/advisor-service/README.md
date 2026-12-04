@@ -53,7 +53,7 @@ const consultAdvisor = createConsultAdvisorTool(advisor, {
 });
 
 const workerSession = await copilotClient.createSession({
-  model: "gpt-5.4",
+  model: "gpt-5.4-mini",
   systemMessage: { mode: "append", content: ADVISOR_CONSULTATION_POLICY },
   tools: { definitions: [consultAdvisor] },
 });
