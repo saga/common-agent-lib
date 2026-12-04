@@ -62,6 +62,10 @@ export const DEFAULT_ADVISOR_PROFILES: readonly AdvisorProfile[] = [
   ),
 ];
 
+export class AdvisorProfileError extends Error {
+  constructor(id: string) { super(`Unknown advisor profile: ${id}`); this.name = "AdvisorProfileError"; }
+}
+
 export function resolveAdvisorProfile(
   id: string | undefined,
   customProfiles: readonly AdvisorProfile[] = [],
@@ -69,6 +73,6 @@ export function resolveAdvisorProfile(
   const all = [...DEFAULT_ADVISOR_PROFILES, ...customProfiles];
   if (!id) return all[0]!;
   const found = all.find((item) => item.id === id);
-  if (!found) throw new Error(`Unknown advisor profile: ${id}`);
+  if (!found) throw new AdvisorProfileError(id);
   return found;
 }
