@@ -187,7 +187,13 @@ export class AdvisorService {
       provider: "copilot",
       model,
       ...(traceUsage ? { usage: traceUsage } : {}),
-      data: { ...data, usageCalls: calls },
+      data: {
+        ...data,
+        ...(request.toolCallId ? { toolCallId: request.toolCallId } : {}),
+        ...(request.workerSessionId ? { workerSessionId: request.workerSessionId } : {}),
+        ...(request.workerAgentId ? { workerAgentId: request.workerAgentId } : {}),
+        usageCalls: calls,
+      },
     };
   }
 
@@ -265,6 +271,9 @@ export class AdvisorService {
       consultationId,
       traceId: traceRequest.traceId!,
       ...(request.turnId ? { turnId: request.turnId } : {}),
+      ...(request.toolCallId ? { toolCallId: request.toolCallId } : {}),
+      ...(request.workerSessionId ? { workerSessionId: request.workerSessionId } : {}),
+      ...(request.workerAgentId ? { workerAgentId: request.workerAgentId } : {}),
       workerModel: request.workerModel!,
       profileId: profile.id,
       model,
