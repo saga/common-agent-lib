@@ -149,7 +149,17 @@ export class AdvisorService {
   }
 
   private async persistUsage(budgetKey: string | undefined, usage: ReturnType<typeof summarizeAdvisorUsage>): Promise<void> {
-    if (budgetKey && usage.totalNanoAiu !== undefined) {
+    if (!budgetKey) return;
+    const limit = this.options.maxNanoAiuPerRun;
+    if (limit !== undefined && usage.usageSource === "session_rpc" && usage.aiCreditsStatus !== "complete") {
+      // A partial/unavailable/unknown session subtotal cannot safely authorize another call.
+      // Fail closed at the configured Run ceiling without misreporting the partial usage in the result.
+      const current = await this.budgetStore.getNanoAiuUsage(budgetKey);
+      const remaining = Math.max(0, limit - current);
+      if (remaining > 0) await this.budgetStore.recordNanoAiu(budgetKey, remaining);
+      return;
+    }
+    if (usage.totalNanoAiu !== undefined) {
       await this.budgetStore.recordNanoAiu(budgetKey, usage.totalNanoAiu);
     }
   }
