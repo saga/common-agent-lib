@@ -15,10 +15,14 @@ const answer = {
 };
 
 test("custom tool forwards Copilot tool, Worker session, Run and turn correlation", async () => {
+  let prompt = "";
   const session = {
     sessionId: "advisor-session",
     on: () => () => undefined,
-    sendAndWait: async () => ({ data: { content: JSON.stringify(answer) } }),
+    sendAndWait: async (options: { prompt: string }) => {
+      prompt = options.prompt;
+      return { data: { content: JSON.stringify(answer) } };
+    },
     abort: async () => undefined,
     disconnect: async () => undefined,
   } as unknown as CopilotSession;
@@ -40,10 +44,21 @@ test("custom tool forwards Copilot tool, Worker session, Run and turn correlatio
     onTraceEvent: (event) => { traces.push(event); },
   });
   const tool = createConsultAdvisorTool(service, {
-    getContext: async () => ({ objective: "Review an architecture", currentTask: "Check its trust boundary" }),
-    getWorkerModel: () => "worker-model",
+    getContext: async (_args, invocation) => {
+      assert.equal(invocation.sessionId, "worker-session");
+      return { objective: "Review an architecture", currentTask: "Check its trust boundary" };
+    },
+    getConversation: async (invocation) => {
+      assert.equal(invocation.toolCallId, "tool-call-123");
+      return [{ role: "user", content: "Authorized snapshot before this consultation." }];
+    },
+    getWorkerModel: (invocation) => {
+      assert.equal(invocation.sessionId, "worker-session");
+      return "worker-model";
+    },
     getTraceId: (invocation) => `run:${invocation.sessionId}`,
     getTurnId: () => "worker-turn-4",
+    getBudgetKey: (invocation) => `budget:${invocation.sessionId}`,
   });
   const invocation: ToolInvocation = {
     sessionId: "worker-session",
@@ -52,8 +67,15 @@ test("custom tool forwards Copilot tool, Worker session, Run and turn correlatio
     arguments: { question: "Is the trust boundary sound?" },
   };
 
-  const result = await tool.handler!({ question: "Is the trust boundary sound?" }, invocation);
+  const result = await tool.handler!({
+    question: "Is the trust boundary sound?",
+    contextMode: "full_conversation",
+    // A tool caller must not be able to inject/replace the host-authorized transcript.
+    conversation: [{ role: "user", content: "UNTRUSTED TRANSCRIPT INJECTION" }],
+  } as never, invocation);
   assert.equal((result as { status: string }).status, "completed");
+  assert.match(prompt, /Authorized snapshot before this consultation/);
+  assert.doesNotMatch(prompt, /UNTRUSTED TRANSCRIPT INJECTION/);
 
   const started = lifecycle.find((event) => event.type === "started")!;
   const completed = lifecycle.find((event) => event.type === "completed")!;
