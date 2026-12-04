@@ -80,8 +80,12 @@ function toConsultationRequest(value: unknown, signal: AbortSignal, budgetKey?: 
   if (body.question !== undefined && (typeof body.question !== "string" || !body.question.trim())) {
     throw new HttpInputError("question must be a non-empty string when supplied.");
   }
-  const contextMode = body.contextMode === undefined ? (body.conversation ? "full_conversation" : "curated") : body.contextMode;
-  if (contextMode !== "curated" && contextMode !== "full_conversation") throw new HttpInputError("contextMode must be curated or full_conversation.");
+  if (body.contextMode !== undefined && body.contextMode !== "curated" && body.contextMode !== "full_conversation") {
+    throw new HttpInputError("contextMode must be curated or full_conversation.");
+  }
+  const contextMode: "curated" | "full_conversation" =
+    (body.contextMode as "curated" | "full_conversation" | undefined)
+      ?? (body.conversation ? "full_conversation" : "curated");
   if (contextMode === "curated" && (!body.context || typeof body.context !== "object" || Array.isArray(body.context))) {
     throw new HttpInputError("curated context mode requires a context object.");
   }
@@ -97,9 +101,12 @@ function toConsultationRequest(value: unknown, signal: AbortSignal, budgetKey?: 
     && (typeof body.timeoutMs !== "number" || !Number.isInteger(body.timeoutMs) || body.timeoutMs < 1)) {
     throw new HttpInputError("timeoutMs must be a positive integer.");
   }
-  for (const key of ["currentDecision", "profile"] as const) {
+  for (const key of ["currentDecision", "profile", "traceId", "turnId"] as const) {
     if (body[key] !== undefined && typeof body[key] !== "string") {
       throw new HttpInputError(`${key} must be a string.`);
+    }
+    if (body[key] !== undefined && !(body[key] as string).trim()) {
+      throw new HttpInputError(`${key} must not be empty.`);
     }
   }
 
