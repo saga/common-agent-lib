@@ -120,6 +120,12 @@ export class AdvisorService {
     try { await this.options.onEvent?.(event); } catch { /* telemetry is best effort */ }
   }
 
+  private async persistUsage(budgetKey: string | undefined, usage: ReturnType<typeof summarizeAdvisorUsage>): Promise<void> {
+    if (budgetKey && usage.totalNanoAiu !== undefined) {
+      await this.budgetStore.recordNanoAiu(budgetKey, usage.totalNanoAiu);
+    }
+  }
+
   private async emitTrace(event: AdvisorTraceEvent): Promise<void> {
     try { await this.options.onTraceEvent?.(event); } catch { /* tracing must not change consultation behavior */ }
   }
@@ -290,6 +296,7 @@ export class AdvisorService {
         if (request.signal?.aborted) throw request.signal.reason ?? new Error("Consultation aborted.");
       } catch (error) {
         const usage = emptyUsage();
+        await this.persistUsage(budgetKey, usage);
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, "upstream_unavailable", usage, metadata);
         await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: result.durationMs, usage, error: error instanceof Error ? error.message : String(error) });
         await this.emitTrace(this.traceEvent(request, "advisor.unavailable", model, usage, { reason: "upstream_unavailable", profileId: profile.id }, result.durationMs));
@@ -322,7 +329,7 @@ export class AdvisorService {
 
       const durationMs = Date.now() - startedAt;
       const usage = emptyUsage();
-      if (budgetKey && usage.totalNanoAiu !== undefined) await this.budgetStore.recordNanoAiu(budgetKey, usage.totalNanoAiu);
+      await this.persistUsage(budgetKey, usage);
       const result = {
         status: "completed" as const,
         consultationId,
@@ -338,6 +345,7 @@ export class AdvisorService {
       return result;
     } catch (error) {
       const usage = emptyUsage();
+      await this.persistUsage(budgetKey, usage);
       await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: Date.now() - startedAt, usage, error: error instanceof Error ? error.message : String(error) });
       if (error instanceof AdvisorProfileError) throw error;
       const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, "upstream_unavailable", usage, metadata);
@@ -347,7 +355,6 @@ export class AdvisorService {
       if (abortHandler) request.signal?.removeEventListener("abort", abortHandler);
       if (active) {
         this.activeSessions.delete(active.session.sessionId);
-        try { await active.session.abort(); } catch { /* completed turns may reject abort */ }
         try { await active.session.disconnect(); } catch { /* still delete the ephemeral session */ }
         try { await active.client.deleteSession(active.session.sessionId); } catch { /* best effort */ }
       }
