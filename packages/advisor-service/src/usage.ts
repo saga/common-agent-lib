@@ -57,3 +57,43 @@ export function summarizeAdvisorUsage(calls: readonly AdvisorUsageCall[]): Advis
     totalNanoAiu: sum(calls, "totalNanoAiu"),
   };
 }
+
+
+/**
+ * Prefer the Copilot session's accumulated accounting snapshot when available.
+ * The per-call events remain the source for individual calls; the session RPC
+ * supplies the aggregate subtotal/completeness marker.
+ */
+export function summarizeAdvisorSessionUsage(
+  calls: readonly AdvisorUsageCall[],
+  snapshot: unknown,
+): AdvisorUsageSummary {
+  const perCall = summarizeAdvisorUsage(calls);
+  if (!isRecord(snapshot)) {
+    return calls.length ? { ...perCall, usageSource: "per_call_events" } : perCall;
+  }
+
+  const totalNanoAiu = nonNegativeNumber(snapshot.totalNanoAiu);
+  const totalPremiumRequestCost = nonNegativeNumber(snapshot.totalPremiumRequestCost);
+  const status = snapshot.aiCreditsStatus === "complete"
+    || snapshot.aiCreditsStatus === "partial"
+    || snapshot.aiCreditsStatus === "unavailable"
+    ? snapshot.aiCreditsStatus
+    : undefined;
+
+  // GitHub billing defines one AI Credit as $0.01; the Copilot SDK reports
+  // nano-AIU and documents the 1e9 nano-AIU per AI Credit conversion.
+  // Only expose a USD-equivalent when the provider marks the aggregate complete.
+  const aiCreditUsdEquivalent = status === "complete" && totalNanoAiu !== undefined
+    ? (totalNanoAiu / 1_000_000_000) * 0.01
+    : undefined;
+
+  return {
+    ...perCall,
+    ...(totalNanoAiu === undefined ? {} : { totalNanoAiu }),
+    ...(totalPremiumRequestCost === undefined ? {} : { totalPremiumRequestCost }),
+    ...(status === undefined ? {} : { aiCreditsStatus: status }),
+    ...(aiCreditUsdEquivalent === undefined ? {} : { aiCreditUsdEquivalent }),
+    usageSource: "session_rpc",
+  };
+}
