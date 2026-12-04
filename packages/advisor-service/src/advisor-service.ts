@@ -62,6 +62,14 @@ export class AdvisorService {
         throw new Error("Every model pair must name a Worker model and the configured advisorModel.");
       }
     }
+    if (options.maxConversationMessages !== undefined
+      && (!Number.isInteger(options.maxConversationMessages) || options.maxConversationMessages < 1)) {
+      throw new Error("maxConversationMessages must be a positive integer.");
+    }
+    if (options.maxContextChars !== undefined
+      && (!Number.isInteger(options.maxContextChars) || options.maxContextChars < 1)) {
+      throw new Error("maxContextChars must be a positive integer.");
+    }
     if (options.maxNanoAiuPerRun !== undefined
       && (!Number.isFinite(options.maxNanoAiuPerRun) || options.maxNanoAiuPerRun <= 0)) {
       throw new Error("maxNanoAiuPerRun must be a positive finite number.");
