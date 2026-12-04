@@ -94,7 +94,7 @@ server.listen(4318, "127.0.0.1");
 
 ### AdvisorService
 
-- `consult(request)`: starts a separate, tool-less Copilot session and returns a validated recommendation.
+- `consult(request)`: starts a separate, tool-less Copilot session and returns `completed`, `advice_unavailable` or `budget_exhausted`.
 - `resetBudget(budgetKey)`: resets a Run quota in the configured store.
 - `getBudgetUsage(budgetKey)`: reads the number of reserved consultation attempts.
 - `getNanoAiuBudgetUsage(budgetKey)`: reads accumulated provider-reported Nano-AIU usage.
@@ -104,7 +104,7 @@ server.listen(4318, "127.0.0.1");
 
 Options include an explicit `advisorModel`, exact `modelPairs` allowlist, reasoning effort, timeout, maximum context characters/messages, consultation-count and Nano-AIU budgets, a pluggable budget store, custom profiles, and event/trace sinks.
 
-A budget key is optional when only consultation-count limits are used. It is mandatory when `maxNanoAiuPerRun` is configured. The store atomically reserves one attempt before the model call; failed and timed-out calls still consume an attempt. Nano-AIU usage is accumulated after the provider reports it, and subsequent consultations are blocked once the observed total reaches the limit. This is not a strict pre-call monetary cap: an in-flight consultation can cross the threshold. SQLite enables WAL and configurable `busy_timeout`; it supports same-host processes on a local filesystem. Implement `AdvisorBudgetStore` for distributed deployment. Budget keys must be stable and host-owned.
+A budget key is optional when only consultation-count limits are used. It is mandatory when `maxNanoAiuPerRun` is configured. The store atomically reserves one attempt before the model call; failed and timed-out calls still consume an attempt. Nano-AIU usage is accumulated after the provider reports it, and subsequent consultations are blocked once the observed total reaches the limit. This is not a strict pre-call monetary cap: concurrent in-flight consultations can cross the threshold. SQLite enables WAL and configurable `busy_timeout`; it supports same-host processes on a local filesystem. Implement `AdvisorBudgetStore` for distributed deployment. Budget keys must be stable and host-owned.
 
 ### Context ownership
 
@@ -138,6 +138,8 @@ Call `close()` when the owning application shuts down. Each consultation disconn
 The service subscribes to Copilot SDK `assistant.usage` events. Each call retains its `premiumRequestMultiplier`; the aggregate is named `totalPremiumRequestCost`, matching SDK terminology. `copilotUsage.totalNanoAiu` is preserved as provider-reported AI-credit usage, not USD. Missing metrics remain undefined. The optional `onTraceEvent` sink emits provider-neutral events compatible with `AgentTraceRecorder.record()`. Supply the same `traceId` used by the Worker so `@saga/agent-tracing` can query and aggregate Worker + Advisor events in one Run; use `aggregateAgentTokenUsage` for the combined token view. Advisor-Service deliberately has no direct dependency on `@saga/agent-tracing`.
 
 ```ts
+import { aggregateAgentTokenUsage } from "@saga/agent-tracing";
+
 const runEvents = await traceRecorder.query({ traceId: currentTraceId });
 const advisorEvents = runEvents.filter((event) => event.category === "advisor");
 const workerEvents = runEvents.filter((event) => event.category !== "advisor");
@@ -147,6 +149,10 @@ const combinedUsage = aggregateAgentTokenUsage(runEvents.flatMap((event) => even
 The caller can present `workerEvents`, `advisorEvents` and `combinedUsage` as separate subtotals and a Run total.
 
 This package is a consultation capability, not an A2A server, durable job queue, policy engine, approval service or audit system. The optional HTTP adapter is a thin transport wrapper; hosts retain identity, authorization, TLS, rate-limit and audit responsibilities.
+
+## Migration from the previous API
+
+The model fallback and optional model selection have been intentionally removed. Configure `advisorModel` and `modelPairs` at service construction, call `await advisor.start()` before accepting requests, and supply the actual `workerModel` on every in-process consultation (or through `getWorkerModel` in the Copilot Tool adapter). Replace `defaultModel` with `advisorModel`; `auto` is no longer accepted. The result is now a discriminated union, so callers should branch on `result.status` before reading `response`. The Tool adapter's `question` is optional; for `full_conversation`, configure `getConversation` and ensure the host authorizes/redacts the transcript.
 
 ## Verification
 
