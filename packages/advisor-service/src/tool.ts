@@ -8,7 +8,8 @@ import { AdvisorService } from "./advisor-service.js";
 import { ADVISOR_CONSULTATION_POLICY } from "./policy.js";
 
 export interface ConsultAdvisorToolArgs {
-  question: string;
+  question?: string;
+  contextMode?: "curated" | "full_conversation";
   currentDecision?: string;
   alternatives?: string[];
   profile?: AdvisorProfileId | string;
@@ -16,7 +17,11 @@ export interface ConsultAdvisorToolArgs {
 
 export interface ConsultAdvisorToolOptions {
   /** The host must supply the current, authorized Worker context for each invocation. */
-  getContext: (args: ConsultAdvisorToolArgs) => AdvisorContext | Promise<AdvisorContext>;
+  getContext: (args: ConsultAdvisorToolArgs) => AdvisorContext | undefined | Promise<AdvisorContext | undefined>;
+  /** Required when contextMode is full_conversation; returns the original host-authorized transcript. */
+  getConversation?: () => import("./types.js").AdvisorConversationMessage[] | Promise<import("./types.js").AdvisorConversationMessage[]>;
+  /** Actual Worker model ID, used to enforce the configured model-pair allowlist. */
+  getWorkerModel: () => string;
   /** Return a stable Run identifier to enforce the service's per-Run budget. */
   getBudgetKey?: () => string | undefined;
   defaultProfile?: AdvisorProfileId | string;
@@ -43,6 +48,7 @@ export function createConsultAdvisorTool(
         question: { type: "string", description: "The specific decision or uncertainty that needs expert judgment." },
         currentDecision: { type: "string", description: "Your current decision or leading proposal, if any." },
         alternatives: { type: "array", items: { type: "string" }, description: "Alternatives already considered." },
+        contextMode: { type: "string", enum: ["curated", "full_conversation"], description: "Use the curated context or the full original host-authorized conversation." },
         profile: {
           type: "string",
           description: "Optional expert profile ID, including application-defined profiles.",
@@ -52,8 +58,15 @@ export function createConsultAdvisorTool(
     },
     handler: async (args) => {
       const context = await options.getContext(args);
-      const result: AdvisorConsultationResult = await service.consult({
+      const contextMode = args.contextMode ?? "curated";
+      const conversation = contextMode === "full_conversation"
+        ? await options.getConversation?.()
+        : undefined;
+      const result = await service.consult({
         question: args.question,
+        contextMode,
+        conversation,
+        workerModel: options.getWorkerModel(),
         currentDecision: args.currentDecision,
         alternatives: args.alternatives,
         context,
