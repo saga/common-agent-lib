@@ -24,6 +24,8 @@ export { AdvisorBudgetExceededError } from "./budget-store.js";
 
 
 export interface AdvisorServiceConfig extends AdvisorServiceOptions {
+  advisorModel: string;
+  modelPairs: readonly { workerModel: string; advisorModel: string }[];
   copilot?: CopilotClientOptions;
 }
 
@@ -47,7 +49,7 @@ export class AdvisorService {
   private readonly options: AdvisorServiceConfig;
   private readonly budgetStore: NonNullable<AdvisorServiceOptions["budgetStore"]>;
 
-  constructor(options: AdvisorServiceConfig = {}) {
+  constructor(options: AdvisorServiceConfig) {
     this.options = options;
     this.profiles = options.profiles ?? [];
     this.budgetStore = options.budgetStore ?? new InMemoryAdvisorBudgetStore();
