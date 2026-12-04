@@ -38,6 +38,7 @@ const advisor = new AdvisorService({
   onEvent: (event) => telemetrySink.write(event),
   onTraceEvent: (event) => traceRecorder.record(event),
 });
+await advisor.start(); // fail fast if advisorModel is unavailable
 
 const consultAdvisor = createConsultAdvisorTool(advisor, {
   getContext: async () => ({
@@ -95,7 +96,8 @@ server.listen(4318, "127.0.0.1");
 
 - `consult(request)`: starts a separate, tool-less Copilot session and returns a validated recommendation.
 - `resetBudget(budgetKey)`: resets a Run quota in the configured store.
-- `getBudgetUsage(budgetKey)`: reads the number of reserved consultation attempts.\n- `getNanoAiuBudgetUsage(budgetKey)`: reads accumulated provider-reported Nano-AIU usage.
+- `getBudgetUsage(budgetKey)`: reads the number of reserved consultation attempts.
+- `getNanoAiuBudgetUsage(budgetKey)`: reads accumulated provider-reported Nano-AIU usage.
 - `InMemoryAdvisorBudgetStore`: process-local default for development and single-process use.
 - `SqliteAdvisorBudgetStore`: durable quota counter shared by service processes on the same host and local filesystem. Call its `close()` when the owning host shuts down. Implement `AdvisorBudgetStore` with a distributed database or quota service when instances run on separate hosts.
 - `close()`: aborts active consultations and stops the internally owned Copilot client.
@@ -110,11 +112,13 @@ The host must retrieve and authorize context before calling the service. `contex
 
 ### Profiles
 
-Built-in profiles: `architect`, `security`, `domain`, `engineering`, and `critical-reviewer`. Applications can add profiles with their own system prompt, model and reasoning effort.
+Built-in profiles: `architect`, `security`, `domain`, `engineering`, and `critical-reviewer`. Applications can add profiles with their own system prompt and reasoning effort. The Advisor model is service-wide and cannot be overridden by a profile.
 
 ### Structured response
 
-The result is a discriminated union: `completed` includes structured advice; `advice_unavailable` includes a reason (`redacted`, `provider_refusal`, `unstructured_response`, or `upstream_unavailable`) plus metadata and usage; `budget_exhausted` identifies whether the consultation-count or provider-cost limit was reached. Expected unavailability is a normal result so the Worker can continue its turn. Redaction is reported only when the provider explicitly marks it; malformed output is not mislabeled as redaction.\n\nA completed result contains:
+The result is a discriminated union: `completed` includes structured advice; `advice_unavailable` includes a reason (`redacted`, `provider_refusal`, `unstructured_response`, or `upstream_unavailable`) plus metadata and usage; `budget_exhausted` identifies whether the consultation-count or provider-cost limit was reached. Expected unavailability is a normal result so the Worker can continue its turn. Redaction is reported only when the provider explicitly marks it; malformed output is not mislabeled as redaction.
+
+A completed result contains:
 - recommendation: `accept`, `reject`, `revise`, or `insufficient_information`
 - executive summary
 - severity-ranked findings with evidence, impact and recommendation
@@ -132,6 +136,15 @@ The service requires an explicit `advisorModel`; `auto` is rejected. `modelPairs
 Call `close()` when the owning application shuts down. Each consultation disconnects and deletes its ephemeral session after completion. Event callbacks are best-effort and cannot fail the consultation.
 
 The service subscribes to Copilot SDK `assistant.usage` events. Each call retains its `premiumRequestMultiplier`; the aggregate is named `totalPremiumRequestCost`, matching SDK terminology. `copilotUsage.totalNanoAiu` is preserved as provider-reported AI-credit usage, not USD. Missing metrics remain undefined. The optional `onTraceEvent` sink emits provider-neutral events compatible with `AgentTraceRecorder.record()`. Supply the same `traceId` used by the Worker so `@saga/agent-tracing` can query and aggregate Worker + Advisor events in one Run; use `aggregateAgentTokenUsage` for the combined token view. Advisor-Service deliberately has no direct dependency on `@saga/agent-tracing`.
+
+```ts
+const runEvents = await traceRecorder.query({ traceId: currentTraceId });
+const advisorEvents = runEvents.filter((event) => event.category === "advisor");
+const workerEvents = runEvents.filter((event) => event.category !== "advisor");
+const combinedUsage = aggregateAgentTokenUsage(runEvents.flatMap((event) => event.usage ? [event.usage] : []));
+```
+
+The caller can present `workerEvents`, `advisorEvents` and `combinedUsage` as separate subtotals and a Run total.
 
 This package is a consultation capability, not an A2A server, durable job queue, policy engine, approval service or audit system. The optional HTTP adapter is a thin transport wrapper; hosts retain identity, authorization, TLS, rate-limit and audit responsibilities.
 
