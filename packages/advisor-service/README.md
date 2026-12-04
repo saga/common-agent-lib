@@ -41,18 +41,15 @@ const advisor = new AdvisorService({
 await advisor.start(); // fail fast if advisorModel is unavailable
 
 const consultAdvisor = createConsultAdvisorTool(advisor, {
-  getContext: async () => ({
-    objective: "Choose a safe agent integration architecture",
-    currentTask: "Compare a custom tool call with A2A delegation",
-    conversationContext: await loadWorkerConversationExcerpt(),
-    evidence: await loadAuthorizedEvidence(),
-    constraints: ["The Worker retains execution control"],
-  }),
-  getBudgetKey: () => currentRunId,
-  getWorkerModel: () => currentWorkerModel,
+  getContext: async (_args, invocation) => loadAuthorizedAdvisorContext(invocation.sessionId),
+  getBudgetKey: (invocation) => getRunBudgetKey(invocation.sessionId),
+  getWorkerModel: (invocation) => getWorkerModel(invocation.sessionId, invocation.agentId),
   getTraceId: (invocation) => getRunTraceId(invocation.sessionId),
   getTurnId: (invocation) => getWorkerTurnId(invocation.sessionId),
-  getConversation: async () => loadOriginalAuthorizedConversation(),
+  getConversation: async (invocation) => loadAuthorizedConversationThroughToolCall(
+    invocation.sessionId,
+    invocation.toolCallId,
+  ),
 });
 
 const workerSession = await copilotClient.createSession({
@@ -64,7 +61,7 @@ const workerSession = await copilotClient.createSession({
 // The Worker can now call consult_advisor during its own turn.
 ```
 
-The example's `telemetrySink`, `traceRecorder`, `workerAgentId`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, `currentWorkerModel`, `getRunTraceId`, `getWorkerTurnId`, `loadOriginalAuthorizedConversation`, and `copilotClient` belong to the host application. The tool adapter also captures the Copilot SDK invocation's `toolCallId`, Worker `sessionId`, and optional `agentId`; the host callbacks supply the application-level Run trace ID and Worker turn ID needed to join these events to the Worker's own trace. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
+The example's `telemetrySink`, `traceRecorder`, `workerAgentId`, `loadAuthorizedAdvisorContext`, `getRunBudgetKey`, `getWorkerModel`, `getRunTraceId`, `getWorkerTurnId`, `loadAuthorizedConversationThroughToolCall`, and `copilotClient` belong to the host application. The tool adapter passes the Copilot SDK `ToolInvocation` to the host's context, transcript, model, trace and budget callbacks. The host can therefore scope every lookup to the invoking Worker `sessionId`, use `toolCallId` as the transcript snapshot watermark, and distinguish an attributed sub-agent via `agentId`. The tool schema does not accept a caller-supplied conversation; only the host callback can supply the authorized transcript. The tool adapter also captures the Copilot SDK invocation's `toolCallId`, Worker `sessionId`, and optional `agentId`; the host callbacks supply the application-level Run trace ID and Worker turn ID needed to join these events to the Worker's own trace. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
 
 ## Consultation policy
 
