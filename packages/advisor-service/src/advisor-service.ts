@@ -204,6 +204,7 @@ export class AdvisorService {
     if (!this.options.modelPairs!.some((pair) => pair.workerModel === request.workerModel && pair.advisorModel === advisorModel)) {
       throw new AdvisorModelPolicyError(`Worker/Advisor model pair is not approved: ${request.workerModel} -> ${advisorModel}.`);
     }
+    if (this.options.maxNanoAiuPerRun !== undefined && !request.budgetKey?.trim()) throw new Error("A stable budgetKey is required when maxNanoAiuPerRun is configured.");
     if (request.signal?.aborted) throw request.signal.reason ?? new Error("Consultation aborted.");
 
     const mode = request.contextMode ?? (request.conversation ? "full_conversation" : "curated");
