@@ -1,4 +1,6 @@
 import { createRequire } from "node:module";
+import { chmodSync, mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
 
 const require = createRequire(import.meta.url);
@@ -70,6 +72,8 @@ export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
   private readonly db: DatabaseSyncType;
 
   constructor(databasePath: string, options: { busyTimeoutMs?: number } = {}) {
+    if (!databasePath.trim()) throw new Error("databasePath must not be empty.");
+    if (databasePath !== ":memory:") mkdirSync(dirname(resolve(databasePath)), { recursive: true, mode: 0o700 });
     const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
     this.db = new DatabaseSync(databasePath);
     const busyTimeoutMs = options.busyTimeoutMs ?? 5000;
@@ -88,6 +92,7 @@ export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
     `);
     const columns = new Set((this.db.prepare("PRAGMA table_info(advisor_consultation_budgets)").all() as Array<{ name?: unknown }>).map((row) => String(row.name ?? "")));
     if (!columns.has("total_nano_aiu")) this.db.exec("ALTER TABLE advisor_consultation_budgets ADD COLUMN total_nano_aiu REAL NOT NULL DEFAULT 0");
+    if (databasePath !== ":memory:") { try { chmodSync(databasePath, 0o600); } catch { /* platform-dependent */ } }
   }
 
   async reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation> {
