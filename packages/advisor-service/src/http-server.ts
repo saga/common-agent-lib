@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AdvisorBudgetExceededError } from "./budget-store.js";
+import { AdvisorProfileError } from "./profiles.js";
+import { AdvisorModelPolicyError } from "./advisor-service.js";
 import { AdvisorContextError } from "./context.js";
 import type { AdvisorContext, AdvisorConsultationRequest } from "./types.js";
 import type { AdvisorService } from "./advisor-service.js";
@@ -75,12 +77,18 @@ function toConsultationRequest(value: unknown, signal: AbortSignal, budgetKey?: 
     throw new HttpInputError("Request body must be a JSON object.");
   }
   const body = value as Record<string, unknown>;
-  if (typeof body.question !== "string" || !body.question.trim()) {
-    throw new HttpInputError("question must be a non-empty string.");
+  if (body.question !== undefined && (typeof body.question !== "string" || !body.question.trim())) {
+    throw new HttpInputError("question must be a non-empty string when supplied.");
   }
-  if (!body.context || typeof body.context !== "object" || Array.isArray(body.context)) {
-    throw new HttpInputError("context must be an object.");
+  const contextMode = body.contextMode === undefined ? (body.conversation ? "full_conversation" : "curated") : body.contextMode;
+  if (contextMode !== "curated" && contextMode !== "full_conversation") throw new HttpInputError("contextMode must be curated or full_conversation.");
+  if (contextMode === "curated" && (!body.context || typeof body.context !== "object" || Array.isArray(body.context))) {
+    throw new HttpInputError("curated context mode requires a context object.");
   }
+  if (contextMode === "full_conversation" && (!Array.isArray(body.conversation) || body.conversation.length === 0)) {
+    throw new HttpInputError("full_conversation mode requires conversation messages.");
+  }
+  if (body.workerModel !== undefined && typeof body.workerModel !== "string") throw new HttpInputError("workerModel must be a string.");
   if (body.alternatives !== undefined
     && (!Array.isArray(body.alternatives) || body.alternatives.some((item) => typeof item !== "string"))) {
     throw new HttpInputError("alternatives must be an array of strings.");
@@ -96,10 +104,15 @@ function toConsultationRequest(value: unknown, signal: AbortSignal, budgetKey?: 
   }
 
   return {
-    question: body.question,
+    question: body.question as string | undefined,
+    contextMode,
+    conversation: body.conversation as AdvisorConsultationRequest["conversation"],
+    workerModel: body.workerModel as string | undefined,
+    traceId: typeof body.traceId === "string" ? body.traceId : undefined,
+    turnId: typeof body.turnId === "string" ? body.turnId : undefined,
     currentDecision: body.currentDecision as string | undefined,
     alternatives: body.alternatives as string[] | undefined,
-    context: body.context as AdvisorContext,
+    context: body.context as AdvisorContext | undefined,
     profile: body.profile as string | undefined,
     budgetKey,
     timeoutMs: body.timeoutMs as number | undefined,
@@ -166,12 +179,16 @@ export function createAdvisorHttpServer(
       const budgetKey = await options.getBudgetKey?.(request, body as Record<string, unknown>);
       const consultation = toConsultationRequest(body, controller.signal, budgetKey);
       const result = await service.consult(consultation);
-      sendJson(response, 200, result);
+      if (result.status === "budget_exhausted") {
+        sendJson(response, 429, result);
+      } else {
+        sendJson(response, 200, result);
+      }
     } catch (error) {
       if (controller.signal.aborted || response.destroyed) return;
       if (error instanceof BodyTooLargeError) {
         sendJson(response, 413, { error: "request_too_large" });
-      } else if (error instanceof HttpInputError || error instanceof AdvisorContextError) {
+      } else if (error instanceof HttpInputError || error instanceof AdvisorContextError || error instanceof AdvisorProfileError || error instanceof AdvisorModelPolicyError) {
         sendJson(response, 400, { error: "invalid_request", message: error.message });
       } else if (error instanceof AdvisorBudgetExceededError) {
         sendJson(response, 429, { error: "consultation_budget_exceeded", message: "The consultation limit for this Run has been reached." });
