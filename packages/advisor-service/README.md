@@ -50,6 +50,8 @@ const consultAdvisor = createConsultAdvisorTool(advisor, {
   }),
   getBudgetKey: () => currentRunId,
   getWorkerModel: () => currentWorkerModel,
+  getTraceId: (invocation) => getRunTraceId(invocation.sessionId),
+  getTurnId: (invocation) => getWorkerTurnId(invocation.sessionId),
   getConversation: async () => loadOriginalAuthorizedConversation(),
 });
 
@@ -62,7 +64,7 @@ const workerSession = await copilotClient.createSession({
 // The Worker can now call consult_advisor during its own turn.
 ```
 
-The example's `telemetrySink`, `traceRecorder`, `workerAgentId`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, `currentWorkerModel`, `loadOriginalAuthorizedConversation`, and `copilotClient` belong to the host application. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
+The example's `telemetrySink`, `traceRecorder`, `workerAgentId`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, `currentWorkerModel`, `getRunTraceId`, `getWorkerTurnId`, `loadOriginalAuthorizedConversation`, and `copilotClient` belong to the host application. The tool adapter also captures the Copilot SDK invocation's `toolCallId`, Worker `sessionId`, and optional `agentId`; the host callbacks supply the application-level Run trace ID and Worker turn ID needed to join these events to the Worker's own trace. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
 
 ## Consultation policy
 
@@ -120,7 +122,7 @@ The result is a discriminated union: `completed` includes structured advice; `ad
 
 The Copilot SDK's public `AssistantMessageData` contract exposes assistant `content` as text; it does not define Anthropic-style `{ type: "redacted" }` content blocks or a standard refusal flag. Advisor-Service therefore does not infer redaction/refusal from undocumented boolean properties or generic text. Use `classifyUnavailableResponse(message)` only when a host/provider adapter has an explicit, documented marker to classify. If the Copilot response is empty or does not match the structured schema and no explicit classifier applies, the result is `unstructured_response`. The `redacted` and `provider_refusal` reasons are extensibility points, not claims that Copilot currently exposes those signals natively.
 
-The `onEvent` lifecycle sink emits `started` and one terminal event (`completed`, `failed`, or `aborted`). Events share a stable `traceId` (generated once if omitted), optional `turnId`, actual `workerModel`, configured Advisor `model`, consultation ID, start/finish timestamps, duration, and session ID when created. `failed` carries the `advice_unavailable` outcome and reason; explicit cancellation/SDK aborts use `aborted` and the unavailable reason `aborted`. The `onTraceEvent` sink emits matching `advisor.started`, `advisor.completed`, `advisor.unavailable`, or `advisor.aborted` trace events with the same trace ID and session correlation metadata.
+The `onEvent` lifecycle sink emits `started` and one terminal event (`completed`, `failed`, or `aborted`). Events share a stable `traceId` (generated once if omitted), optional `turnId`, Copilot tool-call ID, Worker session ID and optional Worker agent ID, actual `workerModel`, configured Advisor `model`, consultation ID, start/finish timestamps, duration, and Advisor session ID when created. `failed` carries the `advice_unavailable` outcome and reason; explicit cancellation/SDK aborts use `aborted` and the unavailable reason `aborted`. The `onTraceEvent` sink emits matching `advisor.started`, `advisor.completed`, `advisor.unavailable`, or `advisor.aborted` trace events with the same trace ID and session correlation metadata.
 
 A completed result contains:
 - recommendation: `accept`, `reject`, `revise`, or `insufficient_information`
