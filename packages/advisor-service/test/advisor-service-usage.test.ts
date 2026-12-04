@@ -49,17 +49,21 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
     deleteSession: async () => undefined,
   } as unknown as CopilotClient;
   const events: Array<{ type: string; usage?: { inputTokens?: number } }> = [];
+  const traceEvents: Array<{ traceId: string; usage?: { modelCalls: number } }> = [];
   const advisor = new AdvisorService({
     createClient: () => client,
     maxConsultationsPerRun: 1,
     advisorModel: "advisor-model",
     modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
     onEvent: (event) => { events.push(event); },
+    onTraceEvent: (event) => { traceEvents.push(event); },
   });
 
   const result = await advisor.consult({
     question: "Should we change the API contract?",
     workerModel: "worker-model",
+    traceId: "worker-run-trace",
+    turnId: "worker-turn-1",
     context: { objective: "Design a stable API", currentTask: "Review idempotency" },
     budgetKey: "run-1",
   });
@@ -73,6 +77,8 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
   assert.equal(result.usage.totalPremiumRequestCost, 1.25);
   assert.equal(result.usage.totalNanoAiu, 375_000_000);
   assert.equal(events.find((event) => event.type === "completed")?.usage?.inputTokens, 120);
+  assert.equal(traceEvents[0]?.traceId, "worker-run-trace");
+  assert.equal(traceEvents[0]?.usage?.modelCalls, 1);
   assert.equal(await advisor.getBudgetUsage("run-1"), 1);
 
   const exhausted = await advisor.consult({
