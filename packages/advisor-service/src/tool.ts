@@ -1,4 +1,4 @@
-import { defineTool, type Tool } from "@microsoft/copilot-sdk";
+import { defineTool, type Tool, type ToolInvocation } from "@microsoft/copilot-sdk";
 import type {
   AdvisorContext,
   AdvisorProfileId,
@@ -21,6 +21,10 @@ export interface ConsultAdvisorToolOptions {
   getConversation?: () => import("./types.js").AdvisorConversationMessage[] | Promise<import("./types.js").AdvisorConversationMessage[]>;
   /** Actual Worker model ID, used to enforce the configured model-pair allowlist. */
   getWorkerModel: () => string;
+  /** Resolve the host's Run trace ID from the invoking Worker session/tool context. */
+  getTraceId?: (invocation: ToolInvocation) => string | undefined;
+  /** Resolve the host's current Worker turn ID for this invocation. */
+  getTurnId?: (invocation: ToolInvocation) => string | undefined;
   /** Return a stable Run identifier to enforce the service's per-Run budget. */
   getBudgetKey?: () => string | undefined;
   defaultProfile?: AdvisorProfileId | string;
@@ -55,7 +59,7 @@ export function createConsultAdvisorTool(
       },
       required: [],
     },
-    handler: async (args) => {
+    handler: async (args, invocation) => {
       const context = await options.getContext(args);
       const contextMode = args.contextMode ?? "curated";
       const conversation = contextMode === "full_conversation"
@@ -66,6 +70,11 @@ export function createConsultAdvisorTool(
         contextMode,
         conversation,
         workerModel: options.getWorkerModel(),
+        traceId: options.getTraceId?.(invocation),
+        turnId: options.getTurnId?.(invocation),
+        toolCallId: invocation.toolCallId,
+        workerSessionId: invocation.sessionId,
+        ...(invocation.agentId ? { workerAgentId: invocation.agentId } : {}),
         currentDecision: args.currentDecision,
         alternatives: args.alternatives,
         context,
