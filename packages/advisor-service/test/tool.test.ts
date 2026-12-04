@@ -90,8 +90,10 @@ test("custom tool forwards Copilot tool, Worker session, Run and turn correlatio
 
   const completedTrace = traces.find((event) => event.type === "advisor.completed")!;
   assert.equal(completedTrace.traceId, "run:worker-session");
+  assert.equal(completedTrace.sessionId, "worker-session");
   assert.equal((completedTrace.data as Record<string, unknown>).toolCallId, "tool-call-123");
   assert.equal((completedTrace.data as Record<string, unknown>).workerSessionId, "worker-session");
+  assert.equal((completedTrace.data as Record<string, unknown>).advisorSessionId, "advisor-session");
   await service.close();
 });
 
