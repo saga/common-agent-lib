@@ -312,6 +312,7 @@ export class AdvisorService {
         : undefined;
       if (unavailableReason) {
         const usage = emptyUsage();
+        await this.persistUsage(budgetKey, usage);
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, unavailableReason, usage, metadata);
         await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: result.durationMs, usage, error: unavailableReason });
         await this.emitTrace(this.traceEvent(request, "advisor.unavailable", model, usage, { reason: unavailableReason, profileId: profile.id }, result.durationMs));
@@ -321,6 +322,7 @@ export class AdvisorService {
       try { response = parseAdvisorResponse(data?.content); }
       catch {
         const usage = emptyUsage();
+        await this.persistUsage(budgetKey, usage);
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, "unstructured_response", usage, metadata);
         await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: result.durationMs, usage, error: "unstructured_response" });
         await this.emitTrace(this.traceEvent(request, "advisor.unavailable", model, usage, { reason: "unstructured_response", profileId: profile.id }, result.durationMs));
