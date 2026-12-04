@@ -46,7 +46,7 @@
 ## P2 — Documentation and verification
 
 - [x] Update API examples, migration notes and deployment boundaries.
-- [ ] Run Advisor build, typecheck and tests, plus relevant agent-tracing tests (tests have been added/updated but not executed in this environment).
+- [ ] Re-run Advisor build, typecheck and tests, plus relevant agent-tracing tests on the latest `main`. [CI run #139](https://github.com/saga/common-agent-lib/actions/runs/47308761919) confirmed build and typecheck pass at `ec419d47`; its 3 test failures were fixed in later commits, but no fresh run covers the latest code yet.
 - [ ] Run dedicated GitHub Actions CI and inspect job logs (no workflow run is currently associated with the latest Contents-API commits).
 - [x] Changes committed directly to `main`; record remaining verification limitations below.
 
