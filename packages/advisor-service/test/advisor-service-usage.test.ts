@@ -77,8 +77,25 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
   assert.equal(result.usage.totalPremiumRequestCost, 1.25);
   assert.equal(result.usage.totalNanoAiu, 375_000_000);
   assert.equal(events.find((event) => event.type === "completed")?.usage?.inputTokens, 120);
+  const completedTrace = traceEvents.find((event) => (event as { type?: string }).type === "advisor.completed");
   assert.equal(traceEvents[0]?.traceId, "worker-run-trace");
-  assert.equal(traceEvents[0]?.usage?.modelCalls, 1);
+  assert.equal(completedTrace?.traceId, "worker-run-trace");
+  assert.equal(completedTrace?.usage?.modelCalls, 1);
+  const startedEvent = events.find((event) => event.type === "started") as unknown as {
+    traceId: string; turnId?: string; workerModel: string; sessionId?: string; startedAt: string;
+  };
+  const completedEvent = events.find((event) => event.type === "completed") as unknown as {
+    traceId: string; turnId?: string; workerModel: string; sessionId?: string; startedAt: string; finishedAt?: string; durationMs?: number;
+  };
+  assert.equal(startedEvent.traceId, "worker-run-trace");
+  assert.equal(startedEvent.turnId, "worker-turn-1");
+  assert.equal(startedEvent.workerModel, "worker-model");
+  assert.equal(startedEvent.sessionId, "advisor-session-1");
+  assert.ok(startedEvent.startedAt);
+  assert.equal(completedEvent.traceId, "worker-run-trace");
+  assert.equal(completedEvent.sessionId, "advisor-session-1");
+  assert.ok(completedEvent.finishedAt);
+  assert.ok(completedEvent.durationMs !== undefined);
   assert.equal(await advisor.getBudgetUsage("run-1"), 1);
 
   const exhausted = await advisor.consult({
