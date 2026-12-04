@@ -16,17 +16,17 @@ export interface ConsultAdvisorToolArgs {
 
 export interface ConsultAdvisorToolOptions {
   /** The host must supply the current, authorized Worker context for each invocation. */
-  getContext: (args: ConsultAdvisorToolArgs) => AdvisorContext | undefined | Promise<AdvisorContext | undefined>;
+  getContext: (args: ConsultAdvisorToolArgs, invocation: ToolInvocation) => AdvisorContext | undefined | Promise<AdvisorContext | undefined>;
   /** Required when contextMode is full_conversation; returns the original host-authorized transcript. */
-  getConversation?: () => import("./types.js").AdvisorConversationMessage[] | Promise<import("./types.js").AdvisorConversationMessage[]>;
+  getConversation?: (invocation: ToolInvocation) => import("./types.js").AdvisorConversationMessage[] | Promise<import("./types.js").AdvisorConversationMessage[]>;
   /** Actual Worker model ID, used to enforce the configured model-pair allowlist. */
-  getWorkerModel: () => string;
+  getWorkerModel: (invocation: ToolInvocation) => string;
   /** Resolve the host's Run trace ID from the invoking Worker session/tool context. */
   getTraceId?: (invocation: ToolInvocation) => string | undefined;
   /** Resolve the host's current Worker turn ID for this invocation. */
   getTurnId?: (invocation: ToolInvocation) => string | undefined;
   /** Return a stable Run identifier to enforce the service's per-Run budget. */
-  getBudgetKey?: () => string | undefined;
+  getBudgetKey?: (invocation: ToolInvocation) => string | undefined;
   defaultProfile?: AdvisorProfileId | string;
   timeoutMs?: number;
 }
@@ -60,16 +60,16 @@ export function createConsultAdvisorTool(
       required: [],
     },
     handler: async (args, invocation) => {
-      const context = await options.getContext(args);
+      const context = await options.getContext(args, invocation);
       const contextMode = args.contextMode ?? "curated";
       const conversation = contextMode === "full_conversation"
-        ? await options.getConversation?.()
+        ? await options.getConversation?.(invocation)
         : undefined;
       const result = await service.consult({
         question: args.question,
         contextMode,
         conversation,
-        workerModel: options.getWorkerModel(),
+        workerModel: options.getWorkerModel(invocation),
         traceId: options.getTraceId?.(invocation),
         turnId: options.getTurnId?.(invocation),
         toolCallId: invocation.toolCallId,
@@ -79,7 +79,7 @@ export function createConsultAdvisorTool(
         alternatives: args.alternatives,
         context,
         profile: args.profile ?? options.defaultProfile,
-        budgetKey: options.getBudgetKey?.(),
+        budgetKey: options.getBudgetKey?.(invocation),
         timeoutMs: options.timeoutMs,
       });
       return result;
