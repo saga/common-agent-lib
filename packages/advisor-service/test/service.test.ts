@@ -81,3 +81,61 @@ test("per-run consultation limit is enforced", async () => {
   assert.equal(exhausted.status, "budget_exhausted");
   await service.close();
 });
+
+
+test("full conversation mode works without a question and preserves original messages", async () => {
+  const fake = fakeClient();
+  const service = new AdvisorService({
+    createClient: () => fake.client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+  });
+  const result = await service.consult({
+    workerModel: "worker-model",
+    contextMode: "full_conversation",
+    conversation: [
+      { role: "user", content: "We need to choose an authorization design." },
+      { role: "assistant", content: "I propose a centralized policy decision point." },
+    ],
+    traceId: "trace-1",
+    turnId: "turn-3",
+  });
+  assert.equal(result.status, "completed");
+  const promptCall = fake.calls[1] as { prompt: string };
+  assert.match(promptCall.prompt, /Full authorized conversation/);
+  assert.match(promptCall.prompt, /centralized policy decision point/);
+  await service.close();
+});
+
+test("startup rejects an Advisor model absent from the SDK model catalogue", async () => {
+  const fake = fakeClient();
+  const client = { ...fake.client, listModels: async () => [{ id: "other-model" }] } as unknown as CopilotClient;
+  const service = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+  });
+  await assert.rejects(service.start(), /not available in the Copilot SDK model catalogue/);
+  await service.close();
+});
+
+test("constructor rejects auto routing and missing model-pair allowlist", () => {
+  assert.throws(() => new AdvisorService({ advisorModel: "auto", modelPairs: [{ workerModel: "worker-model", advisorModel: "auto" }] }), /auto is not allowed/);
+  assert.throws(() => new AdvisorService({ advisorModel: "advisor-model" }), /modelPairs/);
+});
+
+test("unapproved Worker/Advisor model pair is rejected before creating a session", async () => {
+  const fake = fakeClient();
+  const service = new AdvisorService({
+    createClient: () => fake.client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "approved-worker", advisorModel: "advisor-model" }],
+  });
+  await assert.rejects(service.consult({
+    workerModel: "other-worker",
+    question: "Review",
+    context: { objective: "Goal", currentTask: "Task" },
+  }), /not approved/);
+  assert.equal(fake.calls.length, 0);
+  await service.close();
+});
