@@ -152,6 +152,20 @@ export class AdvisorService {
       }
       byModel[call.model] = current as NonNullable<typeof byModel>[string];
     }
+    const traceUsage = usage.callCount > 0 ? {
+      ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+      ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+      ...((usage.inputTokens !== undefined || usage.outputTokens !== undefined)
+        ? { totalTokens: (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) } : {}),
+      ...(usage.cacheReadTokens === undefined ? {} : { cachedInputTokens: usage.cacheReadTokens }),
+      ...(usage.cacheWriteTokens === undefined ? {} : { cacheWriteTokens: usage.cacheWriteTokens }),
+      ...(usage.reasoningTokens === undefined ? {} : { reasoningTokens: usage.reasoningTokens }),
+      modelCalls: usage.callCount,
+      ...(usage.totalPremiumRequestCost === undefined ? {} : { premiumRequestCost: usage.totalPremiumRequestCost }),
+      ...(usage.totalNanoAiu === undefined ? {} : { totalNanoAiu: usage.totalNanoAiu }),
+      source: "provider-event" as const,
+      ...(Object.keys(byModel).length ? { byModel } : {}),
+    } : undefined;
     return {
       id: randomUUID(),
       timestamp: new Date().toISOString(),
@@ -162,21 +176,8 @@ export class AdvisorService {
       ...(durationMs === undefined ? {} : { durationMs }),
       provider: "copilot",
       model,
-      usage: {
-        ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
-        ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
-        ...((usage.inputTokens !== undefined || usage.outputTokens !== undefined)
-          ? { totalTokens: (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) } : {}),
-        ...(usage.cacheReadTokens === undefined ? {} : { cachedInputTokens: usage.cacheReadTokens }),
-        ...(usage.cacheWriteTokens === undefined ? {} : { cacheWriteTokens: usage.cacheWriteTokens }),
-        ...(usage.reasoningTokens === undefined ? {} : { reasoningTokens: usage.reasoningTokens }),
-        modelCalls: usage.callCount,
-        ...(usage.totalPremiumRequestCost === undefined ? {} : { premiumRequestCost: usage.totalPremiumRequestCost }),
-        ...(usage.totalNanoAiu === undefined ? {} : { totalNanoAiu: usage.totalNanoAiu }),
-        source: "provider-event",
-        ...(Object.keys(byModel).length ? { byModel } : {}),
-      },
-      data,
+      ...(traceUsage ? { usage: traceUsage } : {}),
+      data: { ...data, usageCalls: calls },
     };
   }
 
