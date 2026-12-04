@@ -66,7 +66,7 @@
 - Nano-AIU is the only provider-cost budget currently implemented. It is a post-usage observed ceiling, not a strict pre-call USD cap; concurrent in-flight consultations may cross the threshold.
 - Redaction/refusal outcomes are emitted only when the provider response carries an explicit marker understood by the adapter. Generic malformed output maps to `unstructured_response`.
 - Usage is emitted through a provider-neutral trace callback; no duplicate usage database or direct `@saga/agent-tracing` dependency was introduced. The service prefers experimental session-level Copilot usage metrics when available; incomplete session accounting fails closed for configured Run budgets, while USD-equivalent output requires an explicit complete status.
-- Validation remains open: GitHub Actions returned no runs for the latest commits created through the repository Contents API, and the execution environment cannot clone the repository (network DNS unavailable). Do not treat the new tests as passing until CI runs.
+- Validation status as of 2026-12-04: GitHub Actions Advisor Service CI run #139 on commit `ec419d47` completed `npm ci`, build and typecheck successfully, but 3 of 35 tests failed. The failures were test-fixture/request issues: two fake sessions overwrote the `assistant.usage` listener when the service registered additional SDK listeners, and one HTTP test omitted the now-required `workerModel`. These were corrected on later `main` commits (`770b16c`, `3c389e6`, `15ce2b7`). No workflow run is associated with the latest commits yet, so the fixes and subsequent A1/A3/A5 changes still need a fresh CI run. Do not treat tests as passing until that run completes.
 
 ## External reference review — Anthropic Managed Agents "Consult an Advisor"
 
