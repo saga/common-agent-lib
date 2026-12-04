@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   normalizeAdvisorUsageCall,
+  summarizeAdvisorSessionUsage,
   summarizeAdvisorUsage,
 } from "../src/usage.js";
 
@@ -48,4 +49,27 @@ test("keeps missing usage metrics unknown", () => {
   assert.equal(summary.callCount, 1);
   assert.equal(summary.inputTokens, undefined);
   assert.equal(summary.outputTokens, undefined);
+});
+
+
+test("session billing snapshot exposes USD-equivalent only for complete provider accounting", () => {
+  const calls = [{ model: "gpt-5.4", inputTokens: 10, outputTokens: 5, totalNanoAiu: 100_000_000 }];
+  const complete = summarizeAdvisorSessionUsage(calls, {
+    aiCreditsStatus: "complete",
+    totalNanoAiu: 1_500_000_000,
+    totalPremiumRequestCost: 1.25,
+  });
+  assert.equal(complete.totalNanoAiu, 1_500_000_000);
+  assert.equal(complete.totalPremiumRequestCost, 1.25);
+  assert.equal(complete.aiCreditsStatus, "complete");
+  assert.equal(complete.aiCreditUsdEquivalent, 0.015);
+  assert.equal(complete.usageSource, "session_rpc");
+
+  const partial = summarizeAdvisorSessionUsage(calls, {
+    aiCreditsStatus: "partial",
+    totalNanoAiu: 1_500_000_000,
+  });
+  assert.equal(partial.totalNanoAiu, 1_500_000_000);
+  assert.equal(partial.aiCreditsStatus, "partial");
+  assert.equal(partial.aiCreditUsdEquivalent, undefined);
 });
