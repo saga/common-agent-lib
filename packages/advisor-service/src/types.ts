@@ -96,8 +96,12 @@ export interface AdvisorUsageSummary {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   totalPremiumRequestCost?: number;
-  /** Sum of provider-reported nano-AI units; do not present as USD. */
+  /** Provider-reported nano-AIU subtotal/total; completeness is expressed separately. */
   totalNanoAiu?: number;
+  aiCreditsStatus?: "complete" | "partial" | "unavailable";
+  /** AI-credit USD equivalent, populated only for complete session accounting. Not an invoice amount. */
+  aiCreditUsdEquivalent?: number;
+  usageSource?: "session_rpc" | "per_call_events";
 }
 
 export interface AdvisorFinding {
