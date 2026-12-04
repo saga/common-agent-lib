@@ -180,6 +180,8 @@ export interface AdvisorServiceOptions {
   profiles?: readonly AdvisorProfile[];
   /** Optional event sink. Failures in the sink never fail a consultation. */
   onEvent?: (event: AdvisorConsultationEvent) => void | Promise<void>;
+  /** Optional Provider/host classifier for explicit redaction or refusal markers. */
+  classifyUnavailableResponse?: (message: unknown) => AdvisorUnavailableReason | undefined;
   /** Provider-neutral trace sink; adapt directly to AgentTraceRecorder.record(). */
   onTraceEvent?: (event: AdvisorTraceEvent) => unknown | Promise<unknown>;
   /** Test seam / host-owned client factory. Injected clients are not stopped unless stopClientOnClose is true. */
