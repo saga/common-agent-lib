@@ -56,6 +56,12 @@ export interface AdvisorConsultationRequest {
   workerModel?: string;
   traceId?: string;
   turnId?: string;
+  /** Copilot SDK tool-call identity, when invoked through the custom-tool adapter. */
+  toolCallId?: string;
+  /** Copilot SDK Worker session identity; distinct from the Advisor session ID. */
+  workerSessionId?: string;
+  /** Copilot SDK sub-agent identity, when the caller is attributed to one. */
+  workerAgentId?: string;
   currentDecision?: string;
   alternatives?: readonly string[];
   context?: AdvisorContext;
@@ -161,6 +167,9 @@ export interface AdvisorConsultationEvent {
   /** Stable Run correlation ID; generated once when the caller does not supply one. */
   traceId: string;
   turnId?: string;
+  toolCallId?: string;
+  workerSessionId?: string;
+  workerAgentId?: string;
   workerModel: string;
   profileId: string;
   model: string;
