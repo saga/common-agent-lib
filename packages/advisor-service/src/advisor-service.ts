@@ -180,7 +180,10 @@ export class AdvisorService {
       }
       byModel[call.model] = current as NonNullable<typeof byModel>[string];
     }
-    const traceUsage = usage.callCount > 0 ? {
+    const hasUsage = usage.callCount > 0
+      || usage.totalNanoAiu !== undefined
+      || usage.totalPremiumRequestCost !== undefined;
+    const traceUsage = hasUsage ? {
       ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
       ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
       ...((usage.inputTokens !== undefined || usage.outputTokens !== undefined)
@@ -191,7 +194,10 @@ export class AdvisorService {
       modelCalls: usage.callCount,
       ...(usage.totalPremiumRequestCost === undefined ? {} : { premiumRequestCost: usage.totalPremiumRequestCost }),
       ...(usage.totalNanoAiu === undefined ? {} : { totalNanoAiu: usage.totalNanoAiu }),
-      source: "provider-event" as const,
+      ...(usage.usageSource === undefined ? {} : { costSource: usage.usageSource }),
+      ...(usage.aiCreditsStatus === undefined ? {} : { aiCreditsStatus: usage.aiCreditsStatus }),
+      ...(usage.aiCreditUsdEquivalent === undefined ? {} : { aiCreditUsdEquivalent: usage.aiCreditUsdEquivalent }),
+      source: (usage.callCount > 0 ? "provider-event" : "session-rpc") as "provider-event" | "session-rpc",
       ...(Object.keys(byModel).length ? { byModel } : {}),
     } : undefined;
     return {
