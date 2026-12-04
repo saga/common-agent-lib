@@ -401,8 +401,11 @@ export class AdvisorService {
       request.signal?.addEventListener("abort", abortHandler, { once: true });
       let message: Awaited<ReturnType<CopilotSession["sendAndWait"]>>;
       try {
+        if (request.signal?.aborted) {
+          abortHandler();
+          throw request.signal.reason ?? new Error("Consultation aborted.");
+        }
         const pending = active.session.sendAndWait({ prompt, responseSchema: ADVISOR_RESPONSE_SCHEMA }, timeoutMs);
-        if (request.signal?.aborted) abortHandler();
         message = await pending;
         if (request.signal?.aborted || sessionAbortReason || sessionIdleAborted || this.closed) {
           throw request.signal?.reason ?? new Error("Consultation aborted.");
