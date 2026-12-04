@@ -201,7 +201,9 @@ test("host provider classifier can identify an explicit redaction marker and ret
   let usageHandler: ((event: { data: unknown }) => void) | undefined;
   const session = {
     sessionId: "redacted-session",
-    on: (_name: string, handler: (event: { data: unknown }) => void) => { usageHandler = handler; },
+    on: (eventName: string, handler: (event: { data: unknown }) => void) => {
+      if (eventName === "assistant.usage") usageHandler = handler;
+    },
     sendAndWait: async () => {
       usageHandler?.({ data: { model: "advisor-model", inputTokens: 9, outputTokens: 0 } });
       // This marker is supplied by a host/provider adapter, not part of Copilot's SDK contract.
