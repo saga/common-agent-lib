@@ -38,6 +38,16 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
       });
       return { data: { content: JSON.stringify(response) } };
     },
+    rpc: {
+      usage: {
+        getMetrics: async () => ({
+          aiCreditsStatus: "complete",
+          totalNanoAiu: 1_500_000_000,
+          totalPremiumRequestCost: 1.25,
+          modelMetrics: {},
+        }),
+      },
+    },
     abort: async () => undefined,
     disconnect: async () => undefined,
   };
@@ -75,7 +85,10 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
   assert.equal(result.usage.cacheReadTokens, 25);
   assert.equal(result.usage.calls[0]?.premiumRequestMultiplier, 1.25);
   assert.equal(result.usage.totalPremiumRequestCost, 1.25);
-  assert.equal(result.usage.totalNanoAiu, 375_000_000);
+  assert.equal(result.usage.totalNanoAiu, 1_500_000_000);
+  assert.equal(result.usage.aiCreditsStatus, "complete");
+  assert.equal(result.usage.aiCreditUsdEquivalent, 0.015);
+  assert.equal(result.usage.usageSource, "session_rpc");
   assert.equal(events.find((event) => event.type === "completed")?.usage?.inputTokens, 120);
   const completedTrace = traceEvents.find((event) => (event as { type?: string }).type === "advisor.completed");
   assert.equal(traceEvents[0]?.traceId, "worker-run-trace");
@@ -97,6 +110,7 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
   assert.ok(completedEvent.finishedAt);
   assert.ok(completedEvent.durationMs !== undefined);
   assert.equal(await advisor.getBudgetUsage("run-1"), 1);
+  assert.equal(await advisor.getNanoAiuBudgetUsage("run-1"), 1_500_000_000);
 
   const exhausted = await advisor.consult({
       question: "A second consultation",
