@@ -116,7 +116,11 @@ Built-in profiles: `architect`, `security`, `domain`, `engineering`, and `critic
 
 ### Structured response
 
-The result is a discriminated union: `completed` includes structured advice; `advice_unavailable` includes a reason (`redacted`, `provider_refusal`, `unstructured_response`, or `upstream_unavailable`) plus metadata and usage; `budget_exhausted` identifies whether the consultation-count or provider-cost limit was reached. Expected unavailability is a normal result so the Worker can continue its turn. Redaction is reported only when the provider explicitly marks it; malformed output is not mislabeled as redaction.
+The result is a discriminated union: `completed` includes structured advice; `advice_unavailable` includes a reason (`redacted`, `provider_refusal`, `unstructured_response`, `upstream_unavailable`, or `aborted`) plus metadata and usage; `budget_exhausted` identifies whether the consultation-count or provider-cost limit was reached. Expected unavailability is a normal result so the Worker can continue its turn.
+
+The Copilot SDK's public `AssistantMessageData` contract exposes assistant `content` as text; it does not define Anthropic-style `{ type: "redacted" }` content blocks or a standard refusal flag. Advisor-Service therefore does not infer redaction/refusal from undocumented boolean properties or generic text. Use `classifyUnavailableResponse(message)` only when a host/provider adapter has an explicit, documented marker to classify. If the Copilot response is empty or does not match the structured schema and no explicit classifier applies, the result is `unstructured_response`. The `redacted` and `provider_refusal` reasons are extensibility points, not claims that Copilot currently exposes those signals natively.
+
+The `onEvent` lifecycle sink emits `started` and one terminal event (`completed`, `failed`, or `aborted`). Events share a stable `traceId` (generated once if omitted), optional `turnId`, actual `workerModel`, configured Advisor `model`, consultation ID, start/finish timestamps, duration, and session ID when created. `failed` carries the `advice_unavailable` outcome and reason; explicit cancellation/SDK aborts use `aborted` and the unavailable reason `aborted`. The `onTraceEvent` sink emits matching `advisor.started`, `advisor.completed`, `advisor.unavailable`, or `advisor.aborted` trace events with the same trace ID and session correlation metadata.
 
 A completed result contains:
 - recommendation: `accept`, `reject`, `revise`, or `insufficient_information`
