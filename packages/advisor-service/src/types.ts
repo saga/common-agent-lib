@@ -234,6 +234,10 @@ export interface AdvisorTraceEvent {
     modelCalls: number;
     premiumRequestCost?: number;
     totalNanoAiu?: number;
+    /** Source of the aggregate AI-credit accounting, separate from per-call token events. */
+    costSource?: "provider-event" | "session-rpc";
+    aiCreditsStatus?: "complete" | "partial" | "unavailable";
+    aiCreditUsdEquivalent?: number;
     source: "provider-event";
     byModel?: Record<string, {
       inputTokens?: number;
