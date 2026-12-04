@@ -29,6 +29,13 @@ export interface AdvisorEvidence {
   observedAt?: string;
 }
 
+export interface AdvisorConversationMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  timestamp?: string;
+  source?: string;
+}
+
 export interface AdvisorContext {
   objective: string;
   currentTask: string;
@@ -41,10 +48,17 @@ export interface AdvisorContext {
 }
 
 export interface AdvisorConsultationRequest {
-  question: string;
+  /** Optional focus. In full_conversation mode the Advisor can identify the decision itself. */
+  question?: string;
+  contextMode?: "curated" | "full_conversation";
+  /** Original, host-authorized messages; never scraped by this package. */
+  conversation?: readonly AdvisorConversationMessage[];
+  workerModel?: string;
+  traceId?: string;
+  turnId?: string;
   currentDecision?: string;
   alternatives?: readonly string[];
-  context: AdvisorContext;
+  context?: AdvisorContext;
   profile?: AdvisorProfileId | string;
   /** Stable, host-owned Run identifier used by the configured budget store. */
   budgetKey?: string;
@@ -75,7 +89,7 @@ export interface AdvisorUsageSummary {
   reasoningTokens?: number;
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
-  premiumRequestMultiplier?: number;
+  totalPremiumRequestCost?: number;
   /** Sum of provider-reported nano-AI units; do not present as USD. */
   totalNanoAiu?: number;
 }
@@ -99,6 +113,7 @@ export interface AdvisorResponse {
 }
 
 export interface AdvisorConsultationResult {
+  status: "completed";
   consultationId: string;
   profileId: string;
   profileName: string;
@@ -119,17 +134,59 @@ export interface AdvisorConsultationEvent {
 }
 
 export interface AdvisorServiceOptions {
+  /** Explicit model used by all Advisor sessions. "auto" is intentionally forbidden. */
+  advisorModel?: string;
+  /** Exact approved Worker/Advisor model combinations. */
+  modelPairs?: readonly { workerModel: string; advisorModel: string }[];
   defaultModel?: string;
   defaultReasoningEffort?: AdvisorReasoningEffort;
   defaultTimeoutMs?: number;
   maxContextChars?: number;
   maxConsultationsPerRun?: number;
+  maxNanoAiuPerRun?: number;
+  maxConversationMessages?: number;
   /** Supply SQLite or a host-owned distributed store for cross-process Run budgets. */
   budgetStore?: AdvisorBudgetStore;
   profiles?: readonly AdvisorProfile[];
   /** Optional event sink. Failures in the sink never fail a consultation. */
   onEvent?: (event: AdvisorConsultationEvent) => void | Promise<void>;
+  /** Provider-neutral trace sink; adapt directly to AgentTraceRecorder.record(). */
+  onTraceEvent?: (event: AdvisorTraceEvent) => void | Promise<void>;
   /** Test seam / host-owned client factory. Injected clients are not stopped unless stopClientOnClose is true. */
   createClient?: () => import("@microsoft/copilot-sdk").CopilotClient;
   stopClientOnClose?: boolean;
+}
+
+
+export interface AdvisorTraceEvent {
+  id: string;
+  timestamp: string;
+  traceId: string;
+  turnId?: string;
+  category: "advisor";
+  type: string;
+  status?: string;
+  durationMs?: number;
+  provider: "copilot";
+  model?: string;
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+    totalTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
+    reasoningTokens?: number;
+    modelCalls: number;
+    premiumRequestCost?: number;
+    totalNanoAiu?: number;
+    source: "provider-event";
+    byModel?: Record<string, {
+      inputTokens?: number;
+      outputTokens?: number;
+      reasoningTokens?: number;
+      premiumRequestCost?: number;
+      totalNanoAiu?: number;
+    }>;
+  };
+  data: Record<string, unknown>;
 }
