@@ -218,6 +218,9 @@ export interface AdvisorTraceEvent {
   timestamp: string;
   traceId: string;
   turnId?: string;
+  /** Worker session used for trace filtering; Advisor session is carried in data.advisorSessionId. */
+  sessionId?: string;
+  agentId?: string;
   category: "advisor";
   type: string;
   status?: string;
