@@ -162,3 +162,58 @@ test("Nano-AIU cost budget blocks later consultations after provider usage reach
   if (second.status === "budget_exhausted") assert.equal(second.reason, "provider_cost");
   await advisor.close();
 });
+
+
+test("incomplete session billing subtotal fails closed for later Run consultations", async () => {
+  let created = 0;
+  const session = {
+    sessionId: "partial-usage-session",
+    on: () => () => undefined,
+    sendAndWait: async () => ({ data: { content: JSON.stringify(response) } }),
+    rpc: {
+      usage: {
+        getMetrics: async () => ({
+          aiCreditsStatus: "partial",
+          totalNanoAiu: 500_000_000,
+          totalPremiumRequestCost: 1,
+          modelMetrics: {},
+        }),
+      },
+    },
+    abort: async () => undefined,
+    disconnect: async () => undefined,
+  };
+  const client = {
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => undefined,
+    createSession: async () => { created += 1; return session; },
+    deleteSession: async () => undefined,
+  } as unknown as CopilotClient;
+  const advisor = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+    maxNanoAiuPerRun: 2_000_000_000,
+  });
+  const first = await advisor.consult({
+    workerModel: "worker-model",
+    budgetKey: "partial-run",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  assert.equal(first.status, "completed");
+  assert.equal(first.usage.aiCreditsStatus, "partial");
+  assert.equal(first.usage.totalNanoAiu, 500_000_000);
+  assert.equal(first.usage.aiCreditUsdEquivalent, undefined);
+  assert.equal(await advisor.getNanoAiuBudgetUsage("partial-run"), 2_000_000_000);
+
+  const second = await advisor.consult({
+    workerModel: "worker-model",
+    budgetKey: "partial-run",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  assert.equal(second.status, "budget_exhausted");
+  assert.equal(second.reason, "provider_cost");
+  assert.equal(created, 1);
+  await advisor.close();
+});
