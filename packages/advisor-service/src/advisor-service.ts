@@ -351,8 +351,10 @@ export class AdvisorService {
     let sessionIdleAborted = false;
     try {
       const client = await this.getClient();
+      if (request.signal?.aborted || this.closed) throw request.signal?.reason ?? new Error("Consultation aborted.");
       // Validation is performed once at service startup and before the first consultation.
       await this.start();
+      if (request.signal?.aborted || this.closed) throw request.signal?.reason ?? new Error("Consultation aborted.");
       const session = await client.createSession({
         model,
         events: { streaming: true },
@@ -378,7 +380,7 @@ export class AdvisorService {
         consultationId,
         profileId: profile.id,
         workerModel: request.workerModel,
-        sessionId: session.sessionId,
+        advisorSessionId: session.sessionId,
         startedAt: startedAtIso,
       }));
       if (this.closed) throw new Error("AdvisorService closed while the consultation session was being created.");
