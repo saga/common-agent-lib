@@ -195,3 +195,40 @@ test("close aborts, disconnects and explicitly deletes active sessions", async (
   assert.ok(deleted >= 1);
   assert.ok(disconnected >= 1);
 });
+
+
+test("explicit provider redaction returns advice_unavailable and retains usage", async () => {
+  let usageHandler: ((event: { data: unknown }) => void) | undefined;
+  const session = {
+    sessionId: "redacted-session",
+    on: (_name: string, handler: (event: { data: unknown }) => void) => { usageHandler = handler; },
+    sendAndWait: async () => {
+      usageHandler?.({ data: { model: "advisor-model", inputTokens: 9, outputTokens: 0 } });
+      return { data: { redacted: true } };
+    },
+    abort: async () => undefined,
+    disconnect: async () => undefined,
+  } as unknown as CopilotSession;
+  const client = {
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => [],
+    createSession: async () => session,
+    deleteSession: async () => undefined,
+  } as unknown as CopilotClient;
+  const service = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+  });
+  const result = await service.consult({
+    workerModel: "worker-model",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  assert.equal(result.status, "advice_unavailable");
+  if (result.status === "advice_unavailable") {
+    assert.equal(result.reason, "redacted");
+    assert.equal(result.usage.inputTokens, 9);
+  }
+  await service.close();
+});
