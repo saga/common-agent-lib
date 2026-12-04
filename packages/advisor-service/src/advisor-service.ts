@@ -515,7 +515,7 @@ export class AdvisorService {
         ? await this.collectSessionUsage(active.session, usageCalls)
         : emptyUsage();
       await this.persistUsage(budgetKey, usage);
-      const aborted = request.signal?.aborted || sessionAbortReason !== undefined || this.closed
+      const aborted = request.signal?.aborted || sessionAbortReason !== undefined || sessionIdleAborted || this.closed
         || (error instanceof Error && error.name === "AbortError");
       const reason = aborted ? "aborted" : "upstream_unavailable";
       const durationMs = Date.now() - startedAt;
