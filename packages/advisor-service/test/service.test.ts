@@ -268,14 +268,17 @@ test("Copilot-shaped text response is not classified as redacted from undocument
 
 test("aborted consultations emit correlated lifecycle and trace events", async () => {
   let abortHandler: ((event: { data: { reason: string } }) => void) | undefined;
+  let idleHandler: ((event: { data: { aborted: boolean } }) => void) | undefined;
   const session = {
     sessionId: "aborted-session",
-    on: (name: string, handler: (event: { data: { reason: string } }) => void) => {
-      if (name === "abort") abortHandler = handler;
+    on: (name: string, handler: (event: { data: { reason: string } | { aborted: boolean } }) => void) => {
+      if (name === "abort") abortHandler = handler as (event: { data: { reason: string } }) => void;
+      if (name === "session.idle") idleHandler = handler as (event: { data: { aborted: boolean } }) => void;
       return () => undefined;
     },
     sendAndWait: async () => {
       abortHandler?.({ data: { reason: "user_initiated" } });
+      idleHandler?.({ data: { aborted: true } });
       throw new Error("turn aborted");
     },
     abort: async () => undefined,
