@@ -167,7 +167,7 @@ test("close aborts, disconnects and explicitly deletes active sessions", async (
   let disconnected = 0;
   const session = {
     sessionId: "active-session",
-    on: () => () => undefined,
+    on: () => { resolveCreated(); return () => undefined; },
     sendAndWait: () => new Promise<{ data: { content: string } }>((resolve) => { finishTurn = resolve; }),
     abort: async () => { finishTurn({ data: { content: JSON.stringify(answer) } }); },
     disconnect: async () => { disconnected += 1; },
@@ -176,7 +176,7 @@ test("close aborts, disconnects and explicitly deletes active sessions", async (
     start: async () => undefined,
     listModels: async () => [{ id: "advisor-model" }],
     stop: async () => [],
-    createSession: async () => { resolveCreated(); return session; },
+    createSession: async () => session,
     deleteSession: async () => { deleted += 1; },
   } as unknown as CopilotClient;
   const service = new AdvisorService({
