@@ -82,3 +82,71 @@ test("HTTP budget key is derived by the host, not accepted from the caller", asy
     });
   }
 });
+
+
+test("HTTP endpoint maps unknown profiles to 400 instead of advisor 502", async () => {
+  const service = {
+    consult: async () => { throw Object.assign(new Error("Unknown advisor profile: typo"), { name: "AdvisorProfileError" }); },
+  } as unknown as AdvisorService;
+  const server = createAdvisorHttpServer(service, {
+    authorize: () => true,
+    getBudgetKey: () => undefined,
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const address = server.address() as AddressInfo;
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/v1/consult`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workerModel: "worker-model",
+        question: "Review",
+        context: { objective: "Goal", currentTask: "Task" },
+        profile: "typo",
+      }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { error: string }).error, "invalid_request");
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});
+
+test("HTTP full-conversation mode does not require a question or curated context", async () => {
+  let received: unknown;
+  const service = {
+    consult: async (request: unknown) => { received = request; return { status: "advice_unavailable" }; },
+  } as unknown as AdvisorService;
+  const server = createAdvisorHttpServer(service, {
+    authorize: () => true,
+    getBudgetKey: () => undefined,
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const address = server.address() as AddressInfo;
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/v1/consult`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workerModel: "worker-model",
+        contextMode: "full_conversation",
+        conversation: [{ role: "user", content: "Review the current design." }],
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal((received as { question?: string }).question, undefined);
+    assert.equal((received as { contextMode?: string }).contextMode, "full_conversation");
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});
