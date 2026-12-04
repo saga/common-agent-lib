@@ -197,14 +197,15 @@ test("close aborts, disconnects and explicitly deletes active sessions", async (
 });
 
 
-test("explicit provider redaction returns advice_unavailable and retains usage", async () => {
+test("host provider classifier can identify an explicit redaction marker and retain usage", async () => {
   let usageHandler: ((event: { data: unknown }) => void) | undefined;
   const session = {
     sessionId: "redacted-session",
     on: (_name: string, handler: (event: { data: unknown }) => void) => { usageHandler = handler; },
     sendAndWait: async () => {
       usageHandler?.({ data: { model: "advisor-model", inputTokens: 9, outputTokens: 0 } });
-      return { data: { redacted: true } };
+      // This marker is supplied by a host/provider adapter, not part of Copilot's SDK contract.
+      return { data: { content: "[provider-redacted]" } };
     },
     abort: async () => undefined,
     disconnect: async () => undefined,
@@ -220,6 +221,10 @@ test("explicit provider redaction returns advice_unavailable and retains usage",
     createClient: () => client,
     advisorModel: "advisor-model",
     modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+    classifyUnavailableResponse: (message) => {
+      const content = (message as { data?: { content?: unknown } } | undefined)?.data?.content;
+      return content === "[provider-redacted]" ? "redacted" : undefined;
+    },
   });
   const result = await service.consult({
     workerModel: "worker-model",
@@ -230,5 +235,84 @@ test("explicit provider redaction returns advice_unavailable and retains usage",
     assert.equal(result.reason, "redacted");
     assert.equal(result.usage.inputTokens, 9);
   }
+  await service.close();
+});
+
+test("Copilot-shaped text response is not classified as redacted from undocumented boolean fields", async () => {
+  const fake = fakeClient();
+  const session = {
+    ...fake.client,
+    sessionId: "copilot-shaped-session",
+  };
+  const client = {
+    ...fake.client,
+    createSession: async () => ({
+      ...session,
+      on: () => () => undefined,
+      sendAndWait: async () => ({ data: { redacted: true, content: JSON.stringify(answer) } }),
+      disconnect: async () => undefined,
+    }),
+  } as unknown as CopilotClient;
+  const service = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+  });
+  const result = await service.consult({
+    workerModel: "worker-model",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  assert.equal(result.status, "completed");
+  await service.close();
+});
+
+test("aborted consultations emit correlated lifecycle and trace events", async () => {
+  let abortHandler: ((event: { data: { reason: string } }) => void) | undefined;
+  const session = {
+    sessionId: "aborted-session",
+    on: (name: string, handler: (event: { data: { reason: string } }) => void) => {
+      if (name === "abort") abortHandler = handler;
+      return () => undefined;
+    },
+    sendAndWait: async () => {
+      abortHandler?.({ data: { reason: "user_initiated" } });
+      throw new Error("turn aborted");
+    },
+    abort: async () => undefined,
+    disconnect: async () => undefined,
+  } as unknown as CopilotSession;
+  const client = {
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => [],
+    createSession: async () => session,
+    deleteSession: async () => undefined,
+  } as unknown as CopilotClient;
+  const events: Array<Record<string, unknown>> = [];
+  const traces: Array<Record<string, unknown>> = [];
+  const service = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+    onEvent: (event) => { events.push(event); },
+    onTraceEvent: (event) => { traces.push(event); },
+  });
+  const result = await service.consult({
+    workerModel: "worker-model",
+    traceId: "run-trace-1",
+    turnId: "turn-7",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  assert.equal(result.status, "advice_unavailable");
+  if (result.status === "advice_unavailable") assert.equal(result.reason, "aborted");
+  assert.deepEqual(events.map((event) => event.type), ["started", "aborted"]);
+  assert.equal(events[0]?.traceId, "run-trace-1");
+  assert.equal(events[1]?.traceId, "run-trace-1");
+  assert.equal(events[1]?.workerModel, "worker-model");
+  assert.equal(events[1]?.sessionId, "aborted-session");
+  assert.equal(events[1]?.turnId, "turn-7");
+  assert.equal(traces[0]?.traceId, "run-trace-1");
+  assert.equal(traces[1]?.traceId, "run-trace-1");
+  assert.equal(traces[1]?.type, "advisor.aborted");
   await service.close();
 });
