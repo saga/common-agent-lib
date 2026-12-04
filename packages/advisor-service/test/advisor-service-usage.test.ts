@@ -127,7 +127,9 @@ test("Nano-AIU cost budget blocks later consultations after provider usage reach
   let usageHandler: ((event: { data: unknown }) => void) | undefined;
   const session = {
     sessionId: "advisor-cost-session",
-    on: (_name: string, handler: (event: { data: unknown }) => void) => { usageHandler = handler; },
+    on: (eventName: string, handler: (event: { data: unknown }) => void) => {
+      if (eventName === "assistant.usage") usageHandler = handler;
+    },
     sendAndWait: async () => {
       usageHandler?.({ data: { model: "advisor-model", inputTokens: 10, outputTokens: 5, copilotUsage: { totalNanoAiu: 200 } } });
       return { data: { content: JSON.stringify(response) } };
