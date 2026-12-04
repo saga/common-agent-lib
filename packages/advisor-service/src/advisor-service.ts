@@ -212,6 +212,8 @@ export class AdvisorService {
       timestamp: new Date().toISOString(),
       traceId: request.traceId ?? "advisor:" + randomUUID(),
       ...(request.turnId ? { turnId: request.turnId } : {}),
+      ...(request.workerSessionId ? { sessionId: request.workerSessionId } : {}),
+      ...(request.workerAgentId ? { agentId: request.workerAgentId } : {}),
       category: "advisor",
       type,
       ...(durationMs === undefined ? {} : { durationMs }),
@@ -426,7 +428,7 @@ export class AdvisorService {
           reason,
           profileId: profile.id,
           workerModel: request.workerModel,
-          ...(active ? { sessionId: active.session.sessionId } : {}),
+          ...(active ? { advisorSessionId: active.session.sessionId } : {}),
           ...(sessionAbortReason ? { providerAbortReason: sessionAbortReason } : {}),
         }, durationMs));
         return result;
@@ -456,7 +458,7 @@ export class AdvisorService {
           reason: unavailableReason,
           profileId: profile.id,
           workerModel: request.workerModel,
-          ...(active ? { sessionId: active.session.sessionId } : {}),
+          ...(active ? { advisorSessionId: active.session.sessionId } : {}),
         }, result.durationMs));
         return result;
       }
@@ -478,7 +480,7 @@ export class AdvisorService {
           reason: "unstructured_response",
           profileId: profile.id,
           workerModel: request.workerModel,
-          ...(active ? { sessionId: active.session.sessionId } : {}),
+          ...(active ? { advisorSessionId: active.session.sessionId } : {}),
         }, result.durationMs));
         return result;
       }
@@ -506,7 +508,7 @@ export class AdvisorService {
         profileId: profile.id,
         consultationId,
         workerModel: request.workerModel,
-        ...(active ? { sessionId: active.session.sessionId } : {}),
+        ...(active ? { advisorSessionId: active.session.sessionId } : {}),
       }, durationMs));
       return result;
     } catch (error) {
@@ -535,7 +537,7 @@ export class AdvisorService {
         reason,
         profileId: profile.id,
         workerModel: request.workerModel,
-        ...(active ? { sessionId: active.session.sessionId } : {}),
+        ...(active ? { advisorSessionId: active.session.sessionId } : {}),
         ...(sessionAbortReason ? { providerAbortReason: sessionAbortReason } : {}),
       }, result.durationMs));
       return result;
