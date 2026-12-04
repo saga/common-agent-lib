@@ -321,9 +321,10 @@ export class AdvisorService {
 
       const data = message?.data as unknown as Record<string, unknown> | undefined;
       const unavailableReason: AdvisorUnavailableReason | undefined =
-        data?.redacted === true || data?.contentRedacted === true ? "redacted"
-        : data?.refusal === true || data?.isRefusal === true ? "provider_refusal"
-        : undefined;
+        this.options.classifyUnavailableResponse?.(message)
+        ?? (data?.redacted === true || data?.contentRedacted === true ? "redacted"
+          : data?.refusal === true || data?.isRefusal === true ? "provider_refusal"
+          : undefined);
       if (unavailableReason) {
         const usage = emptyUsage();
         await this.persistUsage(budgetKey, usage);
