@@ -21,10 +21,14 @@ import type {
 } from "./types.js";
 
 export { AdvisorBudgetExceededError } from "./budget-store.js";
-export { AdvisorProfileError } from "./profiles.js";
+
 
 export interface AdvisorServiceConfig extends AdvisorServiceOptions {
   copilot?: CopilotClientOptions;
+}
+
+export class AdvisorModelPolicyError extends Error {
+  constructor(message: string) { super(message); this.name = "AdvisorModelPolicyError"; }
 }
 
 interface ActiveSession {
@@ -192,7 +196,7 @@ export class AdvisorService {
     if (!request.workerModel?.trim()) throw new Error("workerModel is required for model-pair validation.");
     const advisorModel = this.options.advisorModel!;
     if (!this.options.modelPairs!.some((pair) => pair.workerModel === request.workerModel && pair.advisorModel === advisorModel)) {
-      throw new Error(`Worker/Advisor model pair is not approved: ${request.workerModel} -> ${advisorModel}.`);
+      throw new AdvisorModelPolicyError(`Worker/Advisor model pair is not approved: ${request.workerModel} -> ${advisorModel}.`);
     }
     if (request.signal?.aborted) throw request.signal.reason ?? new Error("Consultation aborted.");
 
@@ -216,7 +220,7 @@ export class AdvisorService {
     const consultationId = randomUUID();
     const profile = resolveAdvisorProfile(request.profile, this.profiles);
     if (profile.model && profile.model !== advisorModel) {
-      throw new Error(`Profile '${profile.id}' attempts to override the configured advisorModel.`);
+      throw new AdvisorModelPolicyError(`Profile '${profile.id}' attempts to override the configured advisorModel.`);
     }
     const model = advisorModel;
     const startedAt = Date.now();
