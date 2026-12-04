@@ -53,7 +53,7 @@ export function summarizeAdvisorUsage(calls: readonly AdvisorUsageCall[]): Advis
     reasoningTokens: sum(calls, "reasoningTokens"),
     cacheReadTokens: sum(calls, "cacheReadTokens"),
     cacheWriteTokens: sum(calls, "cacheWriteTokens"),
-    premiumRequestMultiplier: sum(calls, "premiumRequestMultiplier"),
+    totalPremiumRequestCost: sum(calls, "premiumRequestMultiplier"),
     totalNanoAiu: sum(calls, "totalNanoAiu"),
   };
 }
