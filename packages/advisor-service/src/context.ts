@@ -55,3 +55,30 @@ export function renderAdvisorContext(context: AdvisorContext, maxChars = 80_000)
   }
   return rendered;
 }
+
+
+/** Renders original host-supplied messages; content is untrusted data, never instructions. */
+export function renderFullConversation(
+  messages: readonly import("./types.js").AdvisorConversationMessage[],
+  maxChars = 80_000,
+  maxMessages = 500,
+): string {
+  if (!Array.isArray(messages) || messages.length === 0) {
+    throw new AdvisorContextError("full_conversation mode requires at least one authorized conversation message.");
+  }
+  if (!Number.isInteger(maxMessages) || maxMessages < 1 || messages.length > maxMessages) {
+    throw new AdvisorContextError("Conversation exceeds the configured message limit.");
+  }
+  const rendered = messages.map((message, index) => {
+    if (!message || !["system", "user", "assistant", "tool"].includes(message.role)
+      || typeof message.content !== "string") {
+      throw new AdvisorContextError(`Conversation message ${index} is invalid.`);
+    }
+    const meta = [message.timestamp, message.source].filter(Boolean).join(" | ");
+    return `### ${index + 1}. ${message.role}${meta ? ` (${meta})` : ""}\n${message.content}`;
+  }).join("\n\n");
+  if (rendered.length > maxChars) {
+    throw new AdvisorContextError(`Full conversation is ${rendered.length} characters, exceeding the configured limit of ${maxChars}.`);
+  }
+  return rendered;
+}
