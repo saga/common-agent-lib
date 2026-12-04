@@ -346,6 +346,7 @@ export class AdvisorService {
     let active: ActiveSession | undefined;
     let abortHandler: (() => void) | undefined;
     let sessionAbortReason: string | undefined;
+    let sessionIdleAborted = false;
     try {
       const client = await this.getClient();
       // Validation is performed once at service startup and before the first consultation.
@@ -366,6 +367,9 @@ export class AdvisorService {
       session.on("abort", (event) => {
         const reason = (event.data as { reason?: unknown }).reason;
         if (typeof reason === "string") sessionAbortReason = reason;
+      });
+      session.on("session.idle", (event) => {
+        if ((event.data as { aborted?: unknown }).aborted === true) sessionIdleAborted = true;
       });
       await this.emit({ type: "started", ...lifecycleBase, sessionId: session.sessionId });
       await this.emitTrace(this.traceEvent(traceRequest, "advisor.started", model, emptyUsage(), {
@@ -396,13 +400,13 @@ export class AdvisorService {
         const pending = active.session.sendAndWait({ prompt, responseSchema: ADVISOR_RESPONSE_SCHEMA }, timeoutMs);
         if (request.signal?.aborted) abortHandler();
         message = await pending;
-        if (request.signal?.aborted || sessionAbortReason || this.closed) {
+        if (request.signal?.aborted || sessionAbortReason || sessionIdleAborted || this.closed) {
           throw request.signal?.reason ?? new Error("Consultation aborted.");
         }
       } catch (error) {
         const usage = await this.collectSessionUsage(active.session, usageCalls);
         await this.persistUsage(budgetKey, usage);
-        const aborted = request.signal?.aborted || sessionAbortReason !== undefined || this.closed
+        const aborted = request.signal?.aborted || sessionAbortReason !== undefined || sessionIdleAborted || this.closed
           || (error instanceof Error && error.name === "AbortError");
         const reason = aborted ? "aborted" : "upstream_unavailable";
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, reason, usage, {
