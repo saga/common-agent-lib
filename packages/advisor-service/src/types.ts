@@ -116,7 +116,8 @@ export type AdvisorUnavailableReason =
   | "redacted"
   | "provider_refusal"
   | "unstructured_response"
-  | "upstream_unavailable";
+  | "upstream_unavailable"
+  | "aborted";
 
 export interface AdvisorUnavailableResult {
   status: "advice_unavailable";
@@ -155,11 +156,20 @@ export interface AdvisorConsultationResult {
 }
 
 export interface AdvisorConsultationEvent {
-  type: "started" | "completed" | "failed";
+  type: "started" | "completed" | "failed" | "aborted";
   consultationId: string;
+  /** Stable Run correlation ID; generated once when the caller does not supply one. */
+  traceId: string;
+  turnId?: string;
+  workerModel: string;
   profileId: string;
-  model?: string;
+  model: string;
+  sessionId?: string;
+  startedAt: string;
+  finishedAt?: string;
   durationMs?: number;
+  outcome?: "completed" | "advice_unavailable";
+  reason?: AdvisorUnavailableReason;
   usage?: AdvisorUsageSummary;
   error?: string;
 }
