@@ -4,7 +4,7 @@ import {
   type CopilotClientOptions,
   type CopilotSession,
 } from "@microsoft/copilot-sdk";
-import { renderAdvisorContext, renderFullConversation } from "./context.js";
+import { AdvisorContextError, renderAdvisorContext, renderFullConversation } from "./context.js";
 import { resolveAdvisorProfile, AdvisorProfileError } from "./profiles.js";
 import { ADVISOR_RESPONSE_SCHEMA, parseAdvisorResponse } from "./response.js";
 import { InMemoryAdvisorBudgetStore, AdvisorBudgetExceededError } from "./budget-store.js";
@@ -142,13 +142,15 @@ export class AdvisorService {
     const byModel: NonNullable<AdvisorTraceEvent["usage"]>["byModel"] = {};
     for (const call of calls) {
       if (!call.model) continue;
-      const current = byModel[call.model] ?? {};
+      const current = { ...(byModel[call.model] ?? {}) } as Record<string, number>;
       for (const field of ["inputTokens", "outputTokens", "reasoningTokens", "premiumRequestMultiplier", "totalNanoAiu"] as const) {
         const value = call[field];
-        if (value !== undefined) current[field === "premiumRequestMultiplier" ? "premiumRequestCost" : field] =
-          ((current[field === "premiumRequestMultiplier" ? "premiumRequestCost" : field] as number | undefined) ?? 0) + value;
+        if (value !== undefined) {
+          const target = field === "premiumRequestMultiplier" ? "premiumRequestCost" : field;
+          current[target] = (current[target] ?? 0) + value;
+        }
       }
-      byModel[call.model] = current;
+      byModel[call.model] = current as NonNullable<typeof byModel>[string];
     }
     return {
       id: randomUUID(),
@@ -199,7 +201,7 @@ export class AdvisorService {
   async consult(request: AdvisorConsultationRequest): Promise<AdvisorConsultationOutcome> {
     if (this.closed) throw new Error("AdvisorService is closed.");
     if (request.question !== undefined && !request.question.trim()) throw new Error("Advisor question must not be empty when supplied.");
-    if (!request.workerModel?.trim()) throw new Error("workerModel is required for model-pair validation.");
+    if (!request.workerModel?.trim()) throw new AdvisorModelPolicyError("workerModel is required for model-pair validation.");
     const advisorModel = this.options.advisorModel!;
     if (!this.options.modelPairs!.some((pair) => pair.workerModel === request.workerModel && pair.advisorModel === advisorModel)) {
       throw new AdvisorModelPolicyError(`Worker/Advisor model pair is not approved: ${request.workerModel} -> ${advisorModel}.`);
@@ -210,7 +212,7 @@ export class AdvisorService {
     const mode = request.contextMode ?? (request.conversation ? "full_conversation" : "curated");
     let context = "";
     if (mode === "curated") {
-      if (!request.context) throw new Error("curated context mode requires context.");
+      if (!request.context) throw new AdvisorContextError("curated context mode requires context.");
       context = renderAdvisorContext(request.context, this.options.maxContextChars ?? 80_000);
     } else {
       context = renderFullConversation(
@@ -221,7 +223,7 @@ export class AdvisorService {
       if (request.context) {
         context += "\n\n## Additional authorized context\n" + renderAdvisorContext(request.context, this.options.maxContextChars ?? 80_000);
       }
-      if (context.length > (this.options.maxContextChars ?? 80_000)) throw new Error("Combined full-conversation context exceeds maxContextChars.");
+      if (context.length > (this.options.maxContextChars ?? 80_000)) throw new AdvisorContextError("Combined full-conversation context exceeds maxContextChars.");
     }
 
     const consultationId = randomUUID();
