@@ -1,7 +1,6 @@
 import { defineTool, type Tool } from "@microsoft/copilot-sdk";
 import type {
   AdvisorContext,
-  AdvisorConsultationResult,
   AdvisorProfileId,
 } from "./types.js";
 import { AdvisorService } from "./advisor-service.js";
