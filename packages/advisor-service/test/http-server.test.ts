@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AddressInfo } from "node:net";
 import { createAdvisorHttpServer } from "../src/http-server.js";
+import { AdvisorProfileError } from "../src/profiles.js";
 import type { AdvisorService } from "../src/advisor-service.js";
 
 async function withServer<T>(
@@ -86,7 +87,7 @@ test("HTTP budget key is derived by the host, not accepted from the caller", asy
 
 test("HTTP endpoint maps unknown profiles to 400 instead of advisor 502", async () => {
   const service = {
-    consult: async () => { throw Object.assign(new Error("Unknown advisor profile: typo"), { name: "AdvisorProfileError" }); },
+    consult: async () => { throw new AdvisorProfileError("typo"); },
   } as unknown as AdvisorService;
   const server = createAdvisorHttpServer(service, {
     authorize: () => true,
