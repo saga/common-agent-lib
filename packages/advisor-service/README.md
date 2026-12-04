@@ -29,11 +29,14 @@ import {
 } from "@saga/advisor-service";
 
 const advisor = new AdvisorService({
-  defaultModel: "auto",
+  advisorModel: "gpt-5.4",
+  modelPairs: [{ workerModel: "gpt-5.4-mini", advisorModel: "gpt-5.4" }],
   defaultReasoningEffort: "high",
   maxConsultationsPerRun: 4,
+  maxNanoAiuPerRun: 2_000_000_000,
   budgetStore: new SqliteAdvisorBudgetStore("./data/advisor-budgets.sqlite"),
   onEvent: (event) => telemetrySink.write(event),
+  onTraceEvent: (event) => traceRecorder.record(event),
 });
 
 const consultAdvisor = createConsultAdvisorTool(advisor, {
@@ -45,6 +48,8 @@ const consultAdvisor = createConsultAdvisorTool(advisor, {
     constraints: ["The Worker retains execution control"],
   }),
   getBudgetKey: () => currentRunId,
+  getWorkerModel: () => currentWorkerModel,
+  getConversation: async () => loadOriginalAuthorizedConversation(),
 });
 
 const workerSession = await copilotClient.createSession({
@@ -56,7 +61,7 @@ const workerSession = await copilotClient.createSession({
 // The Worker can now call consult_advisor during its own turn.
 ```
 
-The example's `telemetrySink`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, and `copilotClient` belong to the host application.
+The example's `telemetrySink`, `traceRecorder`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, `currentWorkerModel`, `loadOriginalAuthorizedConversation`, and `copilotClient` belong to the host application. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
 
 ## Consultation policy
 
@@ -90,18 +95,18 @@ server.listen(4318, "127.0.0.1");
 
 - `consult(request)`: starts a separate, tool-less Copilot session and returns a validated recommendation.
 - `resetBudget(budgetKey)`: resets a Run quota in the configured store.
-- `getBudgetUsage(budgetKey)`: reads the number of reserved consultation attempts.
+- `getBudgetUsage(budgetKey)`: reads the number of reserved consultation attempts.\n- `getNanoAiuBudgetUsage(budgetKey)`: reads accumulated provider-reported Nano-AIU usage.
 - `InMemoryAdvisorBudgetStore`: process-local default for development and single-process use.
 - `SqliteAdvisorBudgetStore`: durable quota counter shared by service processes on the same host and local filesystem. Call its `close()` when the owning host shuts down. Implement `AdvisorBudgetStore` with a distributed database or quota service when instances run on separate hosts.
 - `close()`: aborts active consultations and stops the internally owned Copilot client.
 
-Options include default model, reasoning effort, timeout, maximum context characters, maximum consultations per Run, a pluggable budget store, custom profiles, and a best-effort event sink.
+Options include an explicit `advisorModel`, exact `modelPairs` allowlist, reasoning effort, timeout, maximum context characters/messages, consultation-count and Nano-AIU budgets, a pluggable budget store, custom profiles, and event/trace sinks.
 
-A budget key is optional at the in-process API boundary. When supplied, the configured store atomically reserves one attempt before the model call. Failed and timed-out calls still consume a reservation, preventing retries from bypassing the limit. The default in-memory store is process-local; use `SqliteAdvisorBudgetStore` for durable cross-process limits on a shared filesystem, or implement `AdvisorBudgetStore` for a distributed store. Reset a key only when the host has deliberately ended or restarted that Run. Budget keys must be stable and host-owned.
+A budget key is optional when only consultation-count limits are used. It is mandatory when `maxNanoAiuPerRun` is configured. The store atomically reserves one attempt before the model call; failed and timed-out calls still consume an attempt. Nano-AIU usage is accumulated after the provider reports it, and subsequent consultations are blocked once the observed total reaches the limit. This is not a strict pre-call monetary cap: an in-flight consultation can cross the threshold. SQLite enables WAL and configurable `busy_timeout`; it supports same-host processes on a local filesystem. Implement `AdvisorBudgetStore` for distributed deployment. Budget keys must be stable and host-owned.
 
 ### Context ownership
 
-The host must retrieve and authorize context before calling the service. Context is rendered deterministically and is never silently truncated. If it exceeds `maxContextChars`, the call fails with an explicit error so the host can select or summarize context under its own evidence and authorization rules.
+The host must retrieve and authorize context before calling the service. `contextMode: "curated"` uses an authorized `AdvisorContext`; `contextMode: "full_conversation"` accepts original host-supplied messages and does not require `question`. A supplied question is an additional review focus. The service never scrapes another runtime session. The host remains responsible for access checks and secret redaction. Transcript content is treated as untrusted data, not instructions. Both modes enforce character limits and a full-conversation message-count limit; content is never silently truncated.
 
 ### Profiles
 
@@ -109,7 +114,7 @@ Built-in profiles: `architect`, `security`, `domain`, `engineering`, and `critic
 
 ### Structured response
 
-The result contains:
+The result is a discriminated union: `completed` includes structured advice; `advice_unavailable` includes a reason (`redacted`, `provider_refusal`, `unstructured_response`, or `upstream_unavailable`) plus metadata and usage; `budget_exhausted` identifies whether the consultation-count or provider-cost limit was reached. Expected unavailability is a normal result so the Worker can continue its turn. Redaction is reported only when the provider explicitly marks it; malformed output is not mislabeled as redaction.\n\nA completed result contains:
 - recommendation: `accept`, `reject`, `revise`, or `insufficient_information`
 - executive summary
 - severity-ranked findings with evidence, impact and recommendation
@@ -120,13 +125,13 @@ Confidence is the Advisor's self-assessment, not a calibrated probability. The r
 
 ### Model and reasoning
 
-The Advisor profile can override the default model and reasoning effort. Otherwise the service uses `defaultModel` (or Copilot's `auto` routing) and `defaultReasoningEffort`. Confirm model availability with the Copilot SDK runtime before production use.
+The service requires an explicit `advisorModel`; `auto` is rejected. `modelPairs` is a host-approved exact Worker/Advisor model-pair allowlist. The actual Worker model is supplied on each consultation and must match an approved pair. `start()` verifies that the configured Advisor model is present in the Copilot SDK model catalogue. Profiles may tune reasoning effort but cannot override the configured Advisor model. Model-name comparison does not infer relative capability; the host owns the allowlist.
 
 ### Lifecycle and limitations
 
 Call `close()` when the owning application shuts down. Each consultation disconnects and deletes its ephemeral session after completion. Event callbacks are best-effort and cannot fail the consultation.
 
-The service subscribes to Copilot SDK `assistant.usage` events and includes per-call usage in the result and completed/failed lifecycle events. It aggregates input, output, reasoning, cache-read and cache-write tokens. Cache counts are subsets of input tokens and are not added again. Where the SDK reports `copilotUsage.totalNanoAiu`, the package preserves and aggregates that provider-reported charge in `totalNanoAiu`. It is an AI-credit accounting unit, not USD; the package does not convert it to currency. Copilot SDK `cost` is a premium-request multiplier, not a monetary amount; it is exposed separately as `premiumRequestMultiplier`. Missing provider metrics remain undefined rather than being reported as zero.
+The service subscribes to Copilot SDK `assistant.usage` events. Each call retains its `premiumRequestMultiplier`; the aggregate is named `totalPremiumRequestCost`, matching SDK terminology. `copilotUsage.totalNanoAiu` is preserved as provider-reported AI-credit usage, not USD. Missing metrics remain undefined. The optional `onTraceEvent` sink emits provider-neutral events compatible with `AgentTraceRecorder.record()`. Supply the same `traceId` used by the Worker so `@saga/agent-tracing` can query and aggregate Worker + Advisor events in one Run; use `aggregateAgentTokenUsage` for the combined token view. Advisor-Service deliberately has no direct dependency on `@saga/agent-tracing`.
 
 This package is a consultation capability, not an A2A server, durable job queue, policy engine, approval service or audit system. The optional HTTP adapter is a thin transport wrapper; hosts retain identity, authorization, TLS, rate-limit and audit responsibilities.
 
