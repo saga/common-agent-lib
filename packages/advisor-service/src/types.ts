@@ -169,7 +169,6 @@ export interface AdvisorServiceOptions {
   advisorModel?: string;
   /** Exact approved Worker/Advisor model combinations. */
   modelPairs?: readonly { workerModel: string; advisorModel: string }[];
-  defaultModel?: string;
   defaultReasoningEffort?: AdvisorReasoningEffort;
   defaultTimeoutMs?: number;
   maxContextChars?: number;
