@@ -88,7 +88,7 @@ function toConsultationRequest(value: unknown, signal: AbortSignal, budgetKey?: 
   if (contextMode === "full_conversation" && (!Array.isArray(body.conversation) || body.conversation.length === 0)) {
     throw new HttpInputError("full_conversation mode requires conversation messages.");
   }
-  if (body.workerModel !== undefined && typeof body.workerModel !== "string") throw new HttpInputError("workerModel must be a string.");
+  if (typeof body.workerModel !== "string" || !body.workerModel.trim()) throw new HttpInputError("workerModel is required.");
   if (body.alternatives !== undefined
     && (!Array.isArray(body.alternatives) || body.alternatives.some((item) => typeof item !== "string"))) {
     throw new HttpInputError("alternatives must be an array of strings.");
