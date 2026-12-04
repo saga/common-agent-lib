@@ -62,7 +62,7 @@ const workerSession = await copilotClient.createSession({
 // The Worker can now call consult_advisor during its own turn.
 ```
 
-The example's `telemetrySink`, `traceRecorder`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, `currentWorkerModel`, `loadOriginalAuthorizedConversation`, and `copilotClient` belong to the host application. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
+The example's `telemetrySink`, `traceRecorder`, `workerAgentId`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, `currentWorkerModel`, `loadOriginalAuthorizedConversation`, and `copilotClient` belong to the host application. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
 
 ## Consultation policy
 
@@ -142,8 +142,9 @@ import { aggregateAgentTokenUsage } from "@saga/agent-tracing";
 
 const runEvents = await traceRecorder.query({ traceId: currentTraceId });
 const advisorEvents = runEvents.filter((event) => event.category === "advisor");
-const workerEvents = runEvents.filter((event) => event.category !== "advisor");
-const combinedUsage = aggregateAgentTokenUsage(runEvents.flatMap((event) => event.usage ? [event.usage] : []));
+const workerEvents = runEvents.filter((event) => event.agentId === workerAgentId);
+const advisorRunEvents = [...workerEvents, ...advisorEvents];
+const combinedUsage = aggregateAgentTokenUsage(advisorRunEvents.flatMap((event) => event.usage ? [event.usage] : []));
 ```
 
 The caller can present `workerEvents`, `advisorEvents` and `combinedUsage` as separate subtotals and a Run total.
