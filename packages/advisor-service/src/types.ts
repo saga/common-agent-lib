@@ -181,7 +181,7 @@ export interface AdvisorServiceOptions {
   /** Optional event sink. Failures in the sink never fail a consultation. */
   onEvent?: (event: AdvisorConsultationEvent) => void | Promise<void>;
   /** Provider-neutral trace sink; adapt directly to AgentTraceRecorder.record(). */
-  onTraceEvent?: (event: AdvisorTraceEvent) => void | Promise<void>;
+  onTraceEvent?: (event: AdvisorTraceEvent) => unknown | Promise<unknown>;
   /** Test seam / host-owned client factory. Injected clients are not stopped unless stopClientOnClose is true. */
   createClient?: () => import("@microsoft/copilot-sdk").CopilotClient;
   stopClientOnClose?: boolean;
