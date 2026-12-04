@@ -8,6 +8,10 @@ export interface AdvisorBudgetReservation {
   limit: number;
 }
 
+function validateNanoAiu(amount: number): void {
+  if (!Number.isFinite(amount) || amount < 0) throw new Error("Nano-AIU amount must be non-negative.");
+}
+
 function validateReservation(budgetKey: string, limit: number): void {
   if (!budgetKey.trim()) throw new Error("budgetKey must not be empty.");
   if (!Number.isInteger(limit) || limit < 1) throw new Error("budget limit must be a positive integer.");
@@ -21,11 +25,14 @@ export interface AdvisorBudgetStore {
   reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation>;
   getUsage(budgetKey: string): Promise<number>;
   reset(budgetKey: string): Promise<void>;
+  getNanoAiuUsage(budgetKey: string): Promise<number>;
+  recordNanoAiu(budgetKey: string, amount: number): Promise<void>;
 }
 
 /** Process-local default. Use SqliteAdvisorBudgetStore or a host-owned store across processes. */
 export class InMemoryAdvisorBudgetStore implements AdvisorBudgetStore {
   private readonly counts = new Map<string, number>();
+  private readonly nanoAiu = new Map<string, number>();
 
   async reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation> {
     validateReservation(budgetKey, limit);
@@ -42,6 +49,16 @@ export class InMemoryAdvisorBudgetStore implements AdvisorBudgetStore {
 
   async reset(budgetKey: string): Promise<void> {
     this.counts.delete(budgetKey);
+    this.nanoAiu.delete(budgetKey);
+  }
+
+  async getNanoAiuUsage(budgetKey: string): Promise<number> {
+    return this.nanoAiu.get(budgetKey) ?? 0;
+  }
+
+  async recordNanoAiu(budgetKey: string, amount: number): Promise<void> {
+    validateNanoAiu(amount);
+    this.nanoAiu.set(budgetKey, (this.nanoAiu.get(budgetKey) ?? 0) + amount);
   }
 }
 
@@ -52,16 +69,25 @@ export class InMemoryAdvisorBudgetStore implements AdvisorBudgetStore {
 export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
   private readonly db: DatabaseSyncType;
 
-  constructor(databasePath: string) {
+  constructor(databasePath: string, options: { busyTimeoutMs?: number } = {}) {
     const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
     this.db = new DatabaseSync(databasePath);
+    const busyTimeoutMs = options.busyTimeoutMs ?? 5000;
+    if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0 || busyTimeoutMs > 30_000) {
+      throw new Error("busyTimeoutMs must be an integer between 0 and 30000.");
+    }
+    this.db.exec("PRAGMA journal_mode=WAL;");
+    this.db.exec("PRAGMA busy_timeout=" + busyTimeoutMs + ";");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS advisor_consultation_budgets (
         budget_key TEXT PRIMARY KEY,
         used INTEGER NOT NULL CHECK (used >= 0),
+        total_nano_aiu REAL NOT NULL DEFAULT 0 CHECK (total_nano_aiu >= 0),
         updated_at TEXT NOT NULL
       )
     `);
+    const columns = new Set((this.db.prepare("PRAGMA table_info(advisor_consultation_budgets)").all() as Array<{ name?: unknown }>).map((row) => String(row.name ?? "")));
+    if (!columns.has("total_nano_aiu")) this.db.exec("ALTER TABLE advisor_consultation_budgets ADD COLUMN total_nano_aiu REAL NOT NULL DEFAULT 0");
   }
 
   async reserve(budgetKey: string, limit: number): Promise<AdvisorBudgetReservation> {
@@ -93,6 +119,17 @@ export class SqliteAdvisorBudgetStore implements AdvisorBudgetStore {
 
   async reset(budgetKey: string): Promise<void> {
     this.db.prepare("DELETE FROM advisor_consultation_budgets WHERE budget_key = ?").run(budgetKey);
+  }
+
+  async getNanoAiuUsage(budgetKey: string): Promise<number> {
+    const row = this.db.prepare("SELECT total_nano_aiu FROM advisor_consultation_budgets WHERE budget_key = ?").get(budgetKey) as { total_nano_aiu: number } | undefined;
+    return row?.total_nano_aiu ?? 0;
+  }
+
+  async recordNanoAiu(budgetKey: string, amount: number): Promise<void> {
+    validateNanoAiu(amount);
+    this.db.prepare("UPDATE advisor_consultation_budgets SET total_nano_aiu = total_nano_aiu + ?, updated_at = ? WHERE budget_key = ?")
+      .run(amount, new Date().toISOString(), budgetKey);
   }
 
   close(): void {
