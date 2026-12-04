@@ -194,10 +194,7 @@ export class AdvisorService {
       modelCalls: usage.callCount,
       ...(usage.totalPremiumRequestCost === undefined ? {} : { premiumRequestCost: usage.totalPremiumRequestCost }),
       ...(usage.totalNanoAiu === undefined ? {} : { totalNanoAiu: usage.totalNanoAiu }),
-      ...(usage.usageSource === undefined ? {} : { costSource: usage.usageSource }),
-      ...(usage.aiCreditsStatus === undefined ? {} : { aiCreditsStatus: usage.aiCreditsStatus }),
-      ...(usage.aiCreditUsdEquivalent === undefined ? {} : { aiCreditUsdEquivalent: usage.aiCreditUsdEquivalent }),
-      source: (usage.callCount > 0 ? "provider-event" : "session-rpc") as "provider-event" | "session-rpc",
+      source: (usage.callCount > 0 ? "provider-event" : "session-metrics") as "provider-event" | "session-metrics",
       ...(Object.keys(byModel).length ? { byModel } : {}),
     } : undefined;
     return {
@@ -213,6 +210,15 @@ export class AdvisorService {
       ...(traceUsage ? { usage: traceUsage } : {}),
       data: {
         ...data,
+        ...(usage.usageSource || usage.aiCreditsStatus || usage.aiCreditUsdEquivalent !== undefined
+          ? {
+              usageAccounting: {
+                ...(usage.usageSource ? { source: usage.usageSource } : {}),
+                ...(usage.aiCreditsStatus ? { aiCreditsStatus: usage.aiCreditsStatus } : {}),
+                ...(usage.aiCreditUsdEquivalent === undefined ? {} : { aiCreditUsdEquivalent: usage.aiCreditUsdEquivalent }),
+              },
+            }
+          : {}),
         ...(request.toolCallId ? { toolCallId: request.toolCallId } : {}),
         ...(request.workerSessionId ? { workerSessionId: request.workerSessionId } : {}),
         ...(request.workerAgentId ? { workerAgentId: request.workerAgentId } : {}),
