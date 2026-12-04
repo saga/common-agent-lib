@@ -38,7 +38,7 @@ test("aggregates only reported fields and does not invent monetary cost", () => 
   assert.equal(summary.callCount, 2);
   assert.equal(summary.inputTokens, 150);
   assert.equal(summary.outputTokens, 30);
-  assert.equal(summary.premiumRequestMultiplier, 1.5);
+  assert.equal(summary.totalPremiumRequestCost, 1.5);
   assert.equal(summary.totalNanoAiu, undefined);
   assert.equal("costUsd" in summary, false);
 });
