@@ -239,19 +239,19 @@ test("host provider classifier can identify an explicit redaction marker and ret
 });
 
 test("Copilot-shaped text response is not classified as redacted from undocumented boolean fields", async () => {
-  const fake = fakeClient();
   const session = {
-    ...fake.client,
     sessionId: "copilot-shaped-session",
-  };
+    on: () => () => undefined,
+    sendAndWait: async () => ({ data: { redacted: true, content: JSON.stringify(answer) } }),
+    abort: async () => undefined,
+    disconnect: async () => undefined,
+  } as unknown as CopilotSession;
   const client = {
-    ...fake.client,
-    createSession: async () => ({
-      ...session,
-      on: () => () => undefined,
-      sendAndWait: async () => ({ data: { redacted: true, content: JSON.stringify(answer) } }),
-      disconnect: async () => undefined,
-    }),
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => [],
+    createSession: async () => session,
+    deleteSession: async () => undefined,
   } as unknown as CopilotClient;
   const service = new AdvisorService({
     createClient: () => client,
