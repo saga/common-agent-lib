@@ -67,3 +67,57 @@
 - Redaction/refusal outcomes are emitted only when the provider response carries an explicit marker understood by the adapter. Generic malformed output maps to `unstructured_response`.
 - Usage is emitted through a provider-neutral trace callback; no duplicate usage database or direct `@saga/agent-tracing` dependency was introduced.
 - Validation remains open: GitHub Actions returned no runs for the latest commits created through the repository Contents API, and the execution environment cannot clone the repository (network DNS unavailable). Do not treat the new tests as passing until CI runs.
+
+## External reference review — Anthropic Managed Agents "Consult an Advisor"
+
+Source: [Advisor: let a working agent consult a stronger model mid-turn](https://platform.claude.com/cookbook/managed-agents-cma-consult-an-advisor)  
+Published: 2026-07-23; reviewed: 2026-12-04.
+
+### What the cookbook actually implements
+
+The cookbook uses Anthropic Managed Agents' native advisor roster entry (`multiagent.agents: { type: "advisor", model: ... }`), not a separately-created agent exposed through an application-defined tool. The platform automatically provides a no-argument `advisor` tool to the primary thread; the advisor sees the conversation up to the consultation point, returns guidance, and the primary model resumes. The advisor is represented as a short-lived thread on the primary session event stream.
+
+The cookbook demonstrates four platform-specific behaviors that matter architecturally:
+
+1. **Native consultation lifecycle:** `session.thread_created`, running/status events, `agent.thread_message_received`, idle and terminated events identify each advisor consultation. The advisor thread is a first-class observable child thread, with its own thread ID and status.
+2. **Provider-priced usage:** retrieve the advisor thread and read its input/output tokens and `usage.list_cost`; the session-level usage already includes advisor spend. This provides a provider-reported USD list-cost value rather than requiring the application to maintain a model price table.
+3. **Session spend ceiling:** the example sets a USD `session.budget.max_list_cost`. The cookbook explicitly notes there is no separate per-consultation cap; the session budget bounds aggregate spend.
+4. **Redaction as a normal delivery variant:** an advisor delivery can contain a `redacted` content block instead of text. The thread lifecycle and usage remain observable, and the primary agent can still use the advice even when the application cannot read it. The advisor's private reasoning is not exposed.
+
+The cookbook also shows that an advisor can coexist in the same roster with specialist agents, while only the primary coordinator can consult it. The advisor is fixed for sessions created from that agent configuration; changing the roster affects later sessions.
+
+### Comparison with this package
+
+| Capability | Anthropic cookbook | Current `@saga/advisor-service` | Assessment |
+|---|---|---|---|
+| Invocation | Platform-provided no-input advisor tool | Worker invokes an application-defined Copilot custom tool | Different integration model; current design is portable and intentional |
+| Context | Platform supplies conversation-so-far automatically | Host explicitly supplies curated context or an authorized transcript | Current host boundary is safer for cross-runtime authorization; verify snapshot timing |
+| Lifecycle | Advisor thread appears on primary session event stream with thread ID/status | Separate Copilot session with package events/trace callback | Partial equivalent; no documented native parent-stream thread lifecycle |
+| Usage | Per-advisor-thread token usage and provider-reported USD list cost; session total includes advisor | Copilot usage events, token totals, premium multiplier and Nano-AIU | Token/credit visibility exists; provider-priced USD and a single provider session aggregate are not equivalent |
+| Spend limit | Session-level USD `max_list_cost` | Post-call Nano-AIU observed ceiling | Material gap; in-flight calls can overshoot |
+| Redaction | Explicit `redacted` content block is a normal event payload | Adapter recognizes provider-specific explicit markers | Needs a provider-contract test for the actual Copilot SDK response shape |
+| Specialist roster | Advisor can coexist with specialist agents in a native coordinator roster | Advisor is called as a tool; specialist orchestration remains with the host Worker | Not a missing core feature; host-level composition is deliberate |
+| Retention | Advisor thread remains retrievable until session cleanup/archive | Ephemeral Copilot session is deleted after consultation | Different privacy/retention trade-off; retain trace metadata/result only if host audit policy requires it |
+
+### Remaining work — ordered by value
+
+- [ ] **A1 — Verify consultation lifecycle telemetry (P1).** Inspect the actual Copilot SDK event stream and package implementation. Ensure every consultation emits stable start/completed/failed/aborted events with consultation ID, Run/trace ID, Worker model, Advisor model, timestamps, duration and outcome. Preserve correlation between the tool call, the separate Advisor session and the Worker turn. Do not invent Anthropic thread event names or claim the Copilot session is a native child thread.
+- [ ] **A2 — Verify exact redaction/refusal contract (P1).** Add fixtures based on real Copilot SDK payloads for explicit refusal, withheld/redacted content, empty content and malformed structured output. Confirm redaction is not accidentally treated as JSON parse failure and that metadata/usage survive. If the SDK does not expose a distinct redaction marker, document that limitation rather than infer redaction from generic text.
+- [ ] **A3 — Add provider-neutral monetary usage support where the provider supplies authoritative cost (P1, conditional).** Extend the normalized usage contract to preserve currency, amount, unit/source and whether the value is provider-reported or estimated. Keep Nano-AIU and token counts as separate units. Do not introduce a hard-coded price table or convert Nano-AIU into USD. If Copilot SDK exposes no authoritative monetary cost, leave USD cost unavailable.
+- [ ] **A4 — Reassess hard budget enforcement against Copilot capabilities (P1, conditional).** Determine whether the provider/runtime offers a server-enforced session or request spend limit. If it does, expose it as a distinct hard limit. If it does not, keep the current post-usage ceiling explicitly named/documented as best-effort, and consider an atomic reservation only when a defensible upper-bound estimate exists. Never label a post-call threshold a hard cap.
+- [ ] **A5 — Test the full-conversation snapshot boundary (P2).** Prove that `getConversation` returns the authorized conversation up to the exact consultation call, excludes later messages, enforces redaction and size limits, and cannot be replaced by untrusted tool arguments. Cover concurrent Worker turns and transcript mutation.
+- [ ] **A6 — Decide whether per-Run Advisor model selection is needed (P2, decision).** Cookbook configuration fixes the advisor model in the agent roster for sessions created from that configuration. Current service fixes it per service instance. Keep this unless the host needs multiple approved advisor tiers in one deployment; if needed, select only from an explicit host allowlist and never let the Worker choose arbitrary models.
+- [ ] **A7 — Document specialist composition and retention trade-offs (P2, documentation).** Explain that specialist delegation belongs to the host coordinator and the Advisor remains tool-less; document the intentional deletion of ephemeral sessions and which trace/result metadata the host should persist for audit.
+
+### Explicitly not porting from the cookbook
+
+- Do not add Anthropic beta headers, Managed Agents roster payloads, Anthropic event names, or Anthropic-specific thread APIs to this Copilot SDK package.
+- Do not make the Advisor a tool executor or give it Worker business-action permissions.
+- Do not add specialist orchestration to Advisor-Service; keep it with the host Worker/coordinator.
+- Do not promise the advisor can read advice that the provider redacts from the application event stream.
+- Do not claim exact USD spend or a strict hard cap unless the Copilot provider/runtime exposes authoritative cost and enforcement semantics.
+
+### Review conclusion
+
+The core consultation pattern is already present: a Worker can escalate a difficult decision to a separately isolated, more capable, tool-less Advisor and receive structured guidance. The main remaining gaps are not the basic consultation capability; they are **operational equivalence**: lifecycle observability, exact provider redaction handling, authoritative cost reporting and defensible spend enforcement. A5 (conversation snapshot correctness) is also important because full transcript access is a security boundary. A6 and specialist-roster support are conditional host-orchestration choices, not blockers for the current package.
+
