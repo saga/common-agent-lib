@@ -139,7 +139,7 @@ export class AdvisorService {
     durationMs?: number,
   ): AdvisorTraceEvent {
     const calls = usage.calls;
-    const byModel: NonNullable<AdvisorTraceEvent["usage"]>["byModel"] = {};
+    const byModel: NonNullable<NonNullable<AdvisorTraceEvent["usage"]>["byModel"]> = {};
     for (const call of calls) {
       if (!call.model) continue;
       const current = { ...(byModel[call.model] ?? {}) } as Record<string, number>;
