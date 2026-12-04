@@ -157,3 +157,41 @@ test("unknown profiles produce a typed client error", async () => {
   assert.equal(fake.calls.length, 0);
   await service.close();
 });
+
+
+test("close aborts, disconnects and explicitly deletes active sessions", async () => {
+  let resolveCreated!: () => void;
+  const created = new Promise<void>((resolve) => { resolveCreated = resolve; });
+  let finishTurn!: (value: { data: { content: string } }) => void;
+  let deleted = 0;
+  let disconnected = 0;
+  const session = {
+    sessionId: "active-session",
+    on: () => () => undefined,
+    sendAndWait: () => new Promise<{ data: { content: string } }>((resolve) => { finishTurn = resolve; }),
+    abort: async () => { finishTurn({ data: { content: JSON.stringify(answer) } }); },
+    disconnect: async () => { disconnected += 1; },
+  } as unknown as CopilotSession;
+  const client = {
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => [],
+    createSession: async () => { resolveCreated(); return session; },
+    deleteSession: async () => { deleted += 1; },
+  } as unknown as CopilotClient;
+  const service = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+  });
+  const pending = service.consult({
+    workerModel: "worker-model",
+    question: "Review",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  await created;
+  await service.close();
+  await pending;
+  assert.ok(deleted >= 1);
+  assert.ok(disconnected >= 1);
+});
