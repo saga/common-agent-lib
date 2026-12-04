@@ -84,3 +84,44 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
   assert.equal(exhausted.status, "budget_exhausted");
   await advisor.close();
 });
+
+
+test("Nano-AIU cost budget blocks later consultations after provider usage reaches the limit", async () => {
+  let usageHandler: ((event: { data: unknown }) => void) | undefined;
+  const session = {
+    sessionId: "advisor-cost-session",
+    on: (_name: string, handler: (event: { data: unknown }) => void) => { usageHandler = handler; },
+    sendAndWait: async () => {
+      usageHandler?.({ data: { model: "advisor-model", inputTokens: 10, outputTokens: 5, copilotUsage: { totalNanoAiu: 200 } } });
+      return { data: { content: JSON.stringify(response) } };
+    },
+    abort: async () => undefined,
+    disconnect: async () => undefined,
+  };
+  const client = {
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => undefined,
+    createSession: async () => session,
+    deleteSession: async () => undefined,
+  } as unknown as CopilotClient;
+  const advisor = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+    maxNanoAiuPerRun: 150,
+  });
+  const request = {
+    workerModel: "worker-model",
+    question: "Review",
+    context: { objective: "Goal", currentTask: "Task" },
+    budgetKey: "cost-run",
+  };
+  const first = await advisor.consult(request);
+  assert.equal(first.status, "completed");
+  assert.equal(await advisor.getNanoAiuBudgetUsage("cost-run"), 200);
+  const second = await advisor.consult(request);
+  assert.equal(second.status, "budget_exhausted");
+  if (second.status === "budget_exhausted") assert.equal(second.reason, "provider_cost");
+  await advisor.close();
+});
