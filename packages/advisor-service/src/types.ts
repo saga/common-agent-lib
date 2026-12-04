@@ -238,7 +238,7 @@ export interface AdvisorTraceEvent {
     costSource?: "provider-event" | "session-rpc";
     aiCreditsStatus?: "complete" | "partial" | "unavailable";
     aiCreditUsdEquivalent?: number;
-    source: "provider-event";
+    source: "provider-event" | "session-rpc";
     byModel?: Record<string, {
       inputTokens?: number;
       outputTokens?: number;
