@@ -8,7 +8,7 @@ import { AdvisorContextError, renderAdvisorContext, renderFullConversation } fro
 import { resolveAdvisorProfile, AdvisorProfileError } from "./profiles.js";
 import { ADVISOR_RESPONSE_SCHEMA, parseAdvisorResponse } from "./response.js";
 import { InMemoryAdvisorBudgetStore, AdvisorBudgetExceededError } from "./budget-store.js";
-import { normalizeAdvisorUsageCall, summarizeAdvisorUsage } from "./usage.js";
+import { normalizeAdvisorUsageCall, summarizeAdvisorSessionUsage, summarizeAdvisorUsage } from "./usage.js";
 import type {
   AdvisorConsultationEvent,
   AdvisorConsultationOutcome,
@@ -128,6 +128,24 @@ export class AdvisorService {
 
   private async emit(event: AdvisorConsultationEvent): Promise<void> {
     try { await this.options.onEvent?.(event); } catch { /* telemetry is best effort */ }
+  }
+
+  private async collectSessionUsage(
+    session: CopilotSession,
+    calls: readonly AdvisorUsageCall[],
+  ): Promise<ReturnType<typeof summarizeAdvisorUsage>> {
+    const usageApi = (session as unknown as {
+      rpc?: { usage?: { getMetrics?: () => Promise<unknown> } };
+    }).rpc?.usage;
+    if (typeof usageApi?.getMetrics !== "function") {
+      return summarizeAdvisorSessionUsage(calls, undefined);
+    }
+    try {
+      return summarizeAdvisorSessionUsage(calls, await usageApi.getMetrics());
+    } catch {
+      // The session metrics RPC is experimental; fall back to live per-call events.
+      return summarizeAdvisorSessionUsage(calls, undefined);
+    }
   }
 
   private async persistUsage(budgetKey: string | undefined, usage: ReturnType<typeof summarizeAdvisorUsage>): Promise<void> {
@@ -360,7 +378,7 @@ export class AdvisorService {
           throw request.signal?.reason ?? new Error("Consultation aborted.");
         }
       } catch (error) {
-        const usage = emptyUsage();
+        const usage = await this.collectSessionUsage(active.session, usageCalls);
         await this.persistUsage(budgetKey, usage);
         const aborted = request.signal?.aborted || sessionAbortReason !== undefined || this.closed
           || (error instanceof Error && error.name === "AbortError");
@@ -397,7 +415,7 @@ export class AdvisorService {
       const unavailableReason: AdvisorUnavailableReason | undefined =
         this.options.classifyUnavailableResponse?.(message);
       if (unavailableReason) {
-        const usage = emptyUsage();
+        const usage = await this.collectSessionUsage(active.session, usageCalls);
         await this.persistUsage(budgetKey, usage);
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, unavailableReason, usage, metadata);
         await this.emit({
@@ -419,7 +437,7 @@ export class AdvisorService {
       let response;
       try { response = parseAdvisorResponse(data?.content); }
       catch {
-        const usage = emptyUsage();
+        const usage = await this.collectSessionUsage(active.session, usageCalls);
         await this.persistUsage(budgetKey, usage);
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, "unstructured_response", usage, metadata);
         await this.emit({
@@ -440,7 +458,7 @@ export class AdvisorService {
       }
 
       const durationMs = Date.now() - startedAt;
-      const usage = emptyUsage();
+      const usage = await this.collectSessionUsage(active.session, usageCalls);
       await this.persistUsage(budgetKey, usage);
       const result = {
         status: "completed" as const,
@@ -466,9 +484,11 @@ export class AdvisorService {
       }, durationMs));
       return result;
     } catch (error) {
-      const usage = emptyUsage();
-      await this.persistUsage(budgetKey, usage);
       if (error instanceof AdvisorProfileError) throw error;
+      const usage = active
+        ? await this.collectSessionUsage(active.session, usageCalls)
+        : emptyUsage();
+      await this.persistUsage(budgetKey, usage);
       const aborted = request.signal?.aborted || sessionAbortReason !== undefined || this.closed
         || (error instanceof Error && error.name === "AbortError");
       const reason = aborted ? "aborted" : "upstream_unavailable";
