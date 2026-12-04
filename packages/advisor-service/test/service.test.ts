@@ -139,3 +139,21 @@ test("unapproved Worker/Advisor model pair is rejected before creating a session
   assert.equal(fake.calls.length, 0);
   await service.close();
 });
+
+
+test("unknown profiles produce a typed client error", async () => {
+  const fake = fakeClient();
+  const service = new AdvisorService({
+    createClient: () => fake.client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+  });
+  await assert.rejects(service.consult({
+    workerModel: "worker-model",
+    question: "Review",
+    context: { objective: "Goal", currentTask: "Task" },
+    profile: "not-a-profile",
+  }), { name: "AdvisorProfileError" });
+  assert.equal(fake.calls.length, 0);
+  await service.close();
+});
