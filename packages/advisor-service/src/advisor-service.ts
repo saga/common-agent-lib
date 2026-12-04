@@ -179,7 +179,7 @@ export class AdvisorService {
     return {
       id: randomUUID(),
       timestamp: new Date().toISOString(),
-      traceId: request.traceId ?? request.budgetKey ?? "advisor:" + randomUUID(),
+      traceId: request.traceId ?? "advisor:" + randomUUID(),
       ...(request.turnId ? { turnId: request.turnId } : {}),
       category: "advisor",
       type,
