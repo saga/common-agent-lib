@@ -94,3 +94,65 @@ test("custom tool forwards Copilot tool, Worker session, Run and turn correlatio
   assert.equal((completedTrace.data as Record<string, unknown>).workerSessionId, "worker-session");
   await service.close();
 });
+
+
+test("Worker tool cancellation aborts the independent Advisor session", async () => {
+  const controller = new AbortController();
+  let abortEvent: ((event: { data: { reason: string } }) => void) | undefined;
+  let resolveStarted!: () => void;
+  let rejectTurn!: (error: Error) => void;
+  const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
+  let abortCalls = 0;
+  const session = {
+    sessionId: "cancelled-advisor-session",
+    on: (name: string, handler: (event: { data: { reason: string } }) => void) => {
+      if (name === "abort") abortEvent = handler;
+      return () => undefined;
+    },
+    sendAndWait: async () => {
+      resolveStarted();
+      return new Promise((_resolve, reject) => { rejectTurn = reject; });
+    },
+    abort: async () => {
+      abortCalls += 1;
+      abortEvent?.({ data: { reason: "user_initiated" } });
+      rejectTurn(new Error("Worker invocation cancelled"));
+    },
+    disconnect: async () => undefined,
+  } as unknown as CopilotSession;
+  const client = {
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => [],
+    createSession: async () => session,
+    deleteSession: async () => undefined,
+  } as unknown as CopilotClient;
+  const events: Array<Record<string, unknown>> = [];
+  const service = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+    onEvent: (event) => { events.push(event); },
+  });
+  const tool = createConsultAdvisorTool(service, {
+    getContext: async () => ({ objective: "Review", currentTask: "Check cancellation" }),
+    getWorkerModel: () => "worker-model",
+  });
+  const invocation: ToolInvocation = {
+    sessionId: "worker-session",
+    toolCallId: "tool-cancel-1",
+    toolName: "consult_advisor",
+    arguments: {},
+    signal: controller.signal,
+  };
+
+  const pending = tool.handler!({ question: "Review cancellation" }, invocation);
+  await started;
+  controller.abort(new Error("Worker turn cancelled"));
+  const result = await pending as { status: string; reason?: string };
+  assert.equal(result.status, "advice_unavailable");
+  assert.equal(result.reason, "aborted");
+  assert.equal(abortCalls, 1);
+  assert.equal(events.find((event) => event.type === "aborted")?.toolCallId, "tool-cancel-1");
+  await service.close();
+});
