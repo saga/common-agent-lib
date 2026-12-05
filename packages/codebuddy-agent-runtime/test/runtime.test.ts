@@ -10,6 +10,8 @@ import {
   CodeBuddyAgentRuntime,
   CodeBuddyTaskError,
   parseCodeBuddyUsage,
+  unwrapStructuredOutputForCodeBuddy,
+  wrapStructuredSchemaForCodeBuddy,
   type CodeBuddyQueryHandle,
 } from '../src/index.js';
 
@@ -105,6 +107,59 @@ test('structured tasks only allow StructuredOutput and require object schema', a
   assert.deepEqual(result.structuredOutput, { ok: true });
   assert.equal(result.sessionId, 'structured-session-1');
   assert.equal(result.usage?.totalTokens, 15);
+});
+
+test('SDK 0.3.310 wraps the CLI schema and unwraps structured_output before returning', async () => {
+  const schema = {
+    type: 'object',
+    properties: { answer: { type: 'string' } },
+    required: ['answer'],
+    additionalProperties: false,
+  };
+  const wrapped = wrapStructuredSchemaForCodeBuddy(schema);
+  assert.deepEqual(wrapped, {
+    type: 'object',
+    properties: { data: schema },
+    required: ['data'],
+    additionalProperties: false,
+  });
+
+  let receivedOptions: Record<string, unknown> | undefined;
+  const runtime = new CodeBuddyAgentRuntime(({ options }) => {
+    receivedOptions = options;
+    return fakeQuery([
+      { type: 'system', subtype: 'init', session_id: 'wrapped-session' },
+      { type: 'result', subtype: 'success', structured_output: { data: { answer: 'ok' } } },
+    ]);
+  });
+  const result = await runtime.run({ prompt: 'extract', schema });
+
+  assert.deepEqual(receivedOptions?.outputFormat, { type: 'json_schema', schema: wrapped });
+  assert.deepEqual(JSON.parse(String((receivedOptions?.extraArgs as Record<string, string>)['json-schema'])), wrapped);
+  assert.deepEqual(result.structuredOutput, { answer: 'ok' });
+  assert.equal(result.sessionId, 'wrapped-session');
+});
+
+test('text fallback also unwraps the SDK data wrapper', async () => {
+  const runtime = new CodeBuddyAgentRuntime(() => fakeQuery([
+    { type: 'assistant', message: { content: [{ type: 'text', text: '```json\n{"data":{"count":2}}\n```' }] } },
+    { type: 'result', subtype: 'success' },
+  ]));
+  const result = await runtime.run({
+    prompt: 'return json',
+    schema: { type: 'object', properties: { count: { type: 'number' } } },
+  });
+  assert.deepEqual(result.structuredOutput, { count: 2 });
+});
+
+test('a target schema that owns data is not unwrapped', () => {
+  const schema = {
+    type: 'object',
+    properties: { data: { type: 'string' } },
+    required: ['data'],
+  };
+  assert.deepEqual(unwrapStructuredOutputForCodeBuddy({ data: 'kept' }, schema), { data: 'kept' });
+  assert.deepEqual(unwrapStructuredOutputForCodeBuddy('plain text', schema), 'plain text');
 });
 
 test('collects assistant text, session ID and usage callbacks', async () => {

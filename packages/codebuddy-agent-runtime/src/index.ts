@@ -53,7 +53,10 @@ export interface CodeBuddyTaskInput {
   signal?: AbortSignal;
   thinking?: CodeBuddyThinking;
   effort?: CodeBuddyEffort;
-  /** JSON Schema for structured output. The SDK's StructuredOutput tool requires an object schema. */
+  /**
+   * Original JSON Schema for structured output. The SDK's StructuredOutput tool requires
+   * an object schema; the 0.3.310 CLI wrapper is applied and removed internally.
+   */
   schema?: Record<string, unknown>;
   maxTurns?: number;
   /** Resume a prior CodeBuddy query session. This opts into session persistence unless explicitly disabled. */
@@ -87,6 +90,36 @@ export interface CodeBuddyQueryInput {
 
 export type CodeBuddyQueryFactory = (input: CodeBuddyQueryInput) => CodeBuddyQueryHandle | Promise<CodeBuddyQueryHandle>;
 
+const STRUCTURED_DATA_KEY = 'data';
+
+/**
+ * SDK 0.3.310 requires a `data` wrapper in the StructuredOutput tool registration layer,
+ * but validates the entire argument object against the caller's schema in execute().
+ * Nesting the target schema under `data` satisfies both layers.
+ */
+export function wrapStructuredSchemaForCodeBuddy(schema: Record<string, unknown>): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: { [STRUCTURED_DATA_KEY]: schema },
+    required: [STRUCTURED_DATA_KEY],
+    additionalProperties: false,
+  };
+}
+
+/** Unwrap SDK 0.3.310 structured results before the host validates the original schema. */
+export function unwrapStructuredOutputForCodeBuddy(value: unknown, schema: Record<string, unknown>): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const wrapped = value as Record<string, unknown>;
+  if (!Object.prototype.hasOwnProperty.call(wrapped, STRUCTURED_DATA_KEY)) return value;
+  // A target schema that itself defines `data` must not be unwrapped.
+  const properties = schema.properties;
+  const schemaDefinesData = !!properties && typeof properties === 'object'
+    && Object.prototype.hasOwnProperty.call(properties, STRUCTURED_DATA_KEY);
+  const schemaRequiresData = Array.isArray(schema.required) && schema.required.includes(STRUCTURED_DATA_KEY);
+  if (schemaDefinesData || schemaRequiresData) return value;
+  return wrapped[STRUCTURED_DATA_KEY];
+}
+
 /** Combine instructions and task input because query() accepts a single prompt string. */
 export function buildCodeBuddyPrompt(prompt: string, systemPrompt = ''): string {
   return [
@@ -107,6 +140,9 @@ export function buildCodeBuddyOptions(
   contextWindowSeeded = false,
 ): Record<string, unknown> {
   const hasSchema = Boolean(input.schema);
+  // The CLI needs both constraints: registered arguments require `data`, while the
+  // tool's execute() step validates the full object against the target schema.
+  const cliSchema = input.schema ? wrapStructuredSchemaForCodeBuddy(input.schema) : undefined;
   const canUseTool = async (toolName: string) => {
     if (hasSchema && toolName === 'StructuredOutput') return { behavior: 'allow' as const };
     return { behavior: 'deny' as const, message: 'This CodeBuddy task does not allow tool execution: ' + toolName };
@@ -129,10 +165,10 @@ export function buildCodeBuddyOptions(
     allowedTools: hasSchema ? ['StructuredOutput'] : [],
     maxTurns: input.maxTurns ?? (hasSchema ? 5 : 1),
     canUseTool,
-    ...(hasSchema ? {
-      outputFormat: { type: 'json_schema', schema: input.schema },
+    ...(cliSchema ? {
+      outputFormat: { type: 'json_schema', schema: cliSchema },
       // CodeBuddy CLI currently needs the native schema flag for constrained JSON output.
-      extraArgs: { 'json-schema': JSON.stringify(input.schema) },
+      extraArgs: { 'json-schema': JSON.stringify(cliSchema) },
     } : {}),
   };
 }
@@ -443,9 +479,12 @@ export class CodeBuddyAgentRuntime {
       }
 
       const resolvedStructuredOutput = resolveCodeBuddyStructuredOutput(structuredOutput, text);
+      const normalizedStructuredOutput = input.schema
+        ? unwrapStructuredOutputForCodeBuddy(resolvedStructuredOutput, input.schema)
+        : resolvedStructuredOutput;
       return {
         text: text.trim(),
-        ...(resolvedStructuredOutput !== undefined ? { structuredOutput: resolvedStructuredOutput } : {}),
+        ...(normalizedStructuredOutput !== undefined ? { structuredOutput: normalizedStructuredOutput } : {}),
         ...(usage ? { usage } : {}),
         ...(sessionId ? { sessionId } : {}),
         messageCount,

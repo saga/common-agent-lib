@@ -18,13 +18,13 @@
 | 作用 | 本工具依赖 | SDK 版本和来源 |
 |---|---|---|
 | Copilot Runtime | `@saga/copilot-agent-runtime@0.1.0` | 内部依赖 `@github/copilot-sdk ^1.0.15`；本工具固定 `@github/copilot-sdk 1.0.17`，与 `agentic-data-architect/package-lock.json` 一致 |
-| CodeBuddy Runtime | `@saga/codebuddy-agent-runtime@0.1.0` | 内部精确依赖 `@tencent-ai/agent-sdk 0.3.276`，与 common-agent-lib 的验证基线一致 |
+| CodeBuddy Runtime | `@saga/codebuddy-agent-runtime@0.1.0` | 内部依赖 `@tencent-ai/agent-sdk ^0.3.310`，与 common-agent-lib / vocal-saga 的验证基线一致 |
 | Trace / SQLite | `@saga/agent-tracing@0.1.0` | 由 `@saga/agent-contracts@0.1.0` 提供 Trace Event / Usage Schema |
 | Contracts | `@saga/agent-contracts@0.1.0` | provider-neutral contracts |
 
 本工具不直接调用 `@tencent-ai/agent-sdk`；CodeBuddy SDK 的导入、异步 query stream、timeout、interrupt、session ID 和 usage 统一由 `@saga/codebuddy-agent-runtime` 负责。Copilot 也通过 `@saga/copilot-agent-runtime` 处理 Session / Turn / cancel / usage；本工具仅直接导入 `CopilotClient`，用于配置 `mode: "empty"` 的无工具 Reflector Client。
 
-这里刻意以 common-agent-lib 的 CodeBuddy Runtime 0.3.276 为基线。agentic-data-architect 当前 lockfile 的 SDK 版本是 0.3.274；它的调用方式是应用自己直接使用 `query()`，并拥有自己的工具授权、workspace 限制和 Investigation 业务状态。本工具使用 common-agent-lib 的已封装 `query()` Runtime，因此跟随其已经探测过的 0.3.276，不把 0.3.274 和 0.3.276 混成一个“兼容版本”。
+这里刻意跟随 common-agent-lib 的 CodeBuddy Runtime 和 vocal-saga 的 0.3.310 SDK 基线。0.3.310 的 StructuredOutput 差异由共享 runtime 吸收；agentic-data-architect 仍使用其 lockfile 中的 0.3.274 和自己的 `query()` 接线。不要把 0.3.274、0.3.276 和 0.3.310 混成一个“兼容版本”。
 
 CodeBuddy SDK 的 `query()` 是异步消息流。common-agent-lib 已处理初始化 timeout、迭代读取 cancellation、late query handle interruption、Session ID、usage 和 Structured Output。Reflector 只使用无普通工具的结构化输出调用。Copilot Reflector 使用 `mode: "empty"`，并在 Session 层显式设置 `availableTools: []`、`tools: []`；Permission callback 也会 fail-closed 拒绝任何意外的工具请求。它只负责反思，不具备文件、Shell 或 MCP 工具面。
 
@@ -62,7 +62,7 @@ workspace/
 COMMON_AGENT_LIB_DIR=/absolute/path/to/common-agent-lib npm run setup:shared
 ```
 
-`setup:shared` 会检查四个 `@saga/*` package 的名称与版本，检查两个底层 SDK 的兼容性基线，安装并构建 common-agent-lib，然后在安装本工具时临时把 `@saga/*` 依赖解析到本机 checkout。它不会把绝对路径写入提交的 `package.json`，也不会生成依赖机器路径的 lockfile。CodeBuddy SDK 不再由本工具重复声明，避免与 shared Runtime 的 0.3.276 产生双重版本来源。
+`setup:shared` 会检查四个 `@saga/*` package 的名称与版本，检查两个底层 SDK 的兼容性基线，安装并构建 common-agent-lib，然后在安装本工具时临时把 `@saga/*` 依赖解析到本机 checkout。它不会把绝对路径写入提交的 `package.json`，也不会生成依赖机器路径的 lockfile。CodeBuddy SDK 不再由本工具重复声明，避免与 shared Runtime 的 0.3.310 产生双重版本来源。
 
 ## 初始化和基本命令
 

@@ -367,7 +367,7 @@ npm run build
 - CodeBuddy/WorkBuddy SDK：使用 `@saga/codebuddy-agent-runtime`。
 - WorkBuddy 桌面工具、工作记忆目录、仓库协作步骤：使用 `skills/workbuddy-agent-workflow/SKILL.md`。
 
-当前 CodeBuddy SDK 官方仍标记为 Preview，所以 package 封装了可验证的 `query()` 使用路径，但没有把 unstable v2 Session API 包装成稳定承诺。高并发 Session Pool、EPUB/PDF 文档 Run、SQLite 持久化和翻译专用 task profile 先留在 local-agent-service，等多个项目证明契约稳定后再抽取。
+当前 CodeBuddy SDK 官方仍标记为 Preview，所以 package 封装了可验证的 `query()` 使用路径，但没有把 unstable v2 Session API 包装成稳定承诺。runtime 当前跟随 `vocal-saga/literature-service` 的 `@tencent-ai/agent-sdk ^0.3.310`，并在包内吸收 0.3.310 StructuredOutput 的 `data` 包裹差异；版本证据见 [SDK 兼容性说明](docs/codebuddy-sdk-compatibility.md)。高并发 Session Pool、EPUB/PDF 文档 Run、SQLite 持久化和翻译专用 task profile 先留在 local-agent-service，等多个项目证明契约稳定后再抽取。
 
 
 ## Context capture and debugging

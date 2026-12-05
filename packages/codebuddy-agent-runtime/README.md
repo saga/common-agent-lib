@@ -9,7 +9,7 @@ Reusable TypeScript runtime adapter for the Tencent CodeBuddy Agent SDK used by 
 - A stable application-facing `CodeBuddyAgentRuntime.run()` entry point for one-shot text or structured-output tasks.
 - Explicit system/user prompt composition.
 - Safe defaults for application tasks: no implicit host settings/Skills/MCP, no ordinary tools, no persisted session unless requested.
-- JSON Schema output via the SDK's `StructuredOutput` mechanism and `structured_output` result field.
+- JSON Schema output via the SDK's `StructuredOutput` mechanism, including the 0.3.310 CLI `data` wrapper and normalization of the `structured_output` result.
 - Timeout and `AbortSignal` handling that begins before async query initialization, races each stream read against cancellation, and requests iterator cleanup plus SDK interruption without falsely claiming the CLI has stopped.
 - Normalized per-turn usage, session ID callbacks, message/event hooks.
 - An injectable query factory, so tests can run without a CodeBuddy installation or login.
@@ -83,6 +83,8 @@ if (!result.structuredOutput || typeof result.structuredOutput !== 'object') {
 // Still validate against your application's runtime schema before changing business state.
 ```
 
+The adapter sends the caller's schema wrapped in `{ data: <schema> }` to the SDK 0.3.310 CLI and removes that layer from captured/text-fallback output before returning it. Your application keeps validating against the original schema; a schema that itself declares `data` is left untouched.
+
 ## Context-window tiers
 
 The default is unchanged: omit `contextWindow` and the runtime uses the model's configured default tier. A model only exposes a selector when its metadata declares at least two distinct `contextWindow.supportedLengths`, every tier is an integer within `maxInputTokens`, and the physical cap is known. For example:
@@ -119,6 +121,6 @@ The caller may pass `thinking`, `effort`, `model` and `fallbackModel` independen
 
 ## Version note
 
-This package pins `@tencent-ai/agent-sdk` to `0.3.276`, matching the currently locked integration in `saga/vocal-saga/local-agent-service/package-lock.json`. Because the upstream SDK is preview and has both the stable `query()` path and unstable v2 Session APIs, this package currently wraps `query()`; high-throughput pooled sessions and project/run orchestration remain application-owned until the Session contract stabilizes.
+This package uses `@tencent-ai/agent-sdk` `^0.3.310`, matching the current `vocal-saga/literature-service` integration. Version 0.3.310's StructuredOutput registration requires a `data` wrapper while execute validates the original schema, so the adapter applies that compatibility layer rather than downgrading the SDK. Because the upstream SDK is preview and has both the stable `query()` path and unstable v2 Session APIs, this package currently wraps `query()`; high-throughput pooled sessions and project/run orchestration remain application-owned until the Session contract stabilizes.
 
 Before changing this boundary or upgrading the SDK, read [CodeBuddy / WorkBuddy SDK Compatibility Notes](../../docs/codebuddy-sdk-compatibility.md). In particular, `fallbackModel` was observed in `query()` options but absent from V2 `SessionOptions` in versions `0.3.274`, `0.3.276` and `0.3.282`; do not treat successful compilation or shared field names as proof that an option is forwarded by both APIs.

@@ -57,7 +57,7 @@ const codeBuddyRuntime = readManifest(join(commonDir, 'packages/codebuddy-agent-
 if (copilotRuntime.dependencies?.['@github/copilot-sdk'] !== '^1.0.15') {
   throw new Error('The shared Copilot runtime SDK range changed; re-check the pinned host version before continuing.');
 }
-if (codeBuddyRuntime.dependencies?.['@tencent-ai/agent-sdk'] !== '0.3.276') {
+if (codeBuddyRuntime.dependencies?.['@tencent-ai/agent-sdk'] !== '^0.3.310') {
   throw new Error('The shared CodeBuddy runtime SDK pin changed; re-run compatibility probes before continuing.');
 }
 
@@ -66,13 +66,13 @@ run('npm', ['install', '--package-lock=false'], commonDir);
 
 // Keep both SDK runtimes aligned with the versions exercised by Saga applications:
 // Copilot 1.0.17 is the agentic-data-architect lockfile version;
-// CodeBuddy 0.3.276 is common-agent-lib's three-layer-probed exact pin.
+// CodeBuddy 0.3.310 is the shared/vocal-saga verified baseline with StructuredOutput wrapper support.
 run('npm', [
   'install',
   '--no-save',
   '--package-lock=false',
   '@github/copilot-sdk@1.0.17',
-  '@tencent-ai/agent-sdk@0.3.276',
+  '@tencent-ai/agent-sdk@0.3.310',
 ], commonDir);
 
 console.log('Building common-agent-lib workspace packages...');
