@@ -41,16 +41,15 @@ const advisor = new AdvisorService({
 await advisor.start(); // fail fast if advisorModel is unavailable
 
 const consultAdvisor = createConsultAdvisorTool(advisor, {
-  getContext: async () => ({
-    objective: "Choose a safe agent integration architecture",
-    currentTask: "Compare a custom tool call with A2A delegation",
-    conversationContext: await loadWorkerConversationExcerpt(),
-    evidence: await loadAuthorizedEvidence(),
-    constraints: ["The Worker retains execution control"],
-  }),
-  getBudgetKey: () => currentRunId,
-  getWorkerModel: () => currentWorkerModel,
-  getConversation: async () => loadOriginalAuthorizedConversation(),
+  getContext: async (_args, invocation) => loadAuthorizedAdvisorContext(invocation.sessionId),
+  getBudgetKey: (invocation) => getRunBudgetKey(invocation.sessionId),
+  getWorkerModel: (invocation) => getWorkerModel(invocation.sessionId, invocation.agentId),
+  getTraceId: (invocation) => getRunTraceId(invocation.sessionId),
+  getTurnId: (invocation) => getWorkerTurnId(invocation.sessionId),
+  getConversation: async (invocation) => loadAuthorizedConversationThroughToolCall(
+    invocation.sessionId,
+    invocation.toolCallId,
+  ),
 });
 
 const workerSession = await copilotClient.createSession({
@@ -62,7 +61,7 @@ const workerSession = await copilotClient.createSession({
 // The Worker can now call consult_advisor during its own turn.
 ```
 
-The example's `telemetrySink`, `traceRecorder`, `workerAgentId`, `loadWorkerConversationExcerpt`, `loadAuthorizedEvidence`, `currentRunId`, `currentWorkerModel`, `loadOriginalAuthorizedConversation`, and `copilotClient` belong to the host application. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
+The example's `telemetrySink`, `traceRecorder`, `workerAgentId`, `loadAuthorizedAdvisorContext`, `getRunBudgetKey`, `getWorkerModel`, `getRunTraceId`, `getWorkerTurnId`, `loadAuthorizedConversationThroughToolCall`, and `copilotClient` belong to the host application. The tool adapter passes the Copilot SDK `ToolInvocation` to the host's context, transcript, model, trace and budget callbacks, and forwards its cancellation `signal` to the Advisor session. The host can therefore scope every lookup to the invoking Worker `sessionId`, use `toolCallId` as the transcript snapshot watermark, and distinguish an attributed sub-agent via `agentId`. The tool schema does not accept a caller-supplied conversation; only the host callback can supply the authorized transcript. The tool adapter also captures the Copilot SDK invocation's `toolCallId`, Worker `sessionId`, and optional `agentId`; the host callbacks supply the application-level Run trace ID and Worker turn ID needed to join these events to the Worker's own trace. Call `await advisor.start()` during service startup; it verifies the explicit Advisor model against the Copilot SDK model catalogue.
 
 ## Consultation policy
 
@@ -104,7 +103,7 @@ server.listen(4318, "127.0.0.1");
 
 Options include an explicit `advisorModel`, exact `modelPairs` allowlist, reasoning effort, timeout, maximum context characters/messages, consultation-count and Nano-AIU budgets, a pluggable budget store, custom profiles, and event/trace sinks.
 
-A budget key is optional when only consultation-count limits are used. It is mandatory when `maxNanoAiuPerRun` is configured. The store atomically reserves one attempt before the model call; failed and timed-out calls still consume an attempt. Nano-AIU usage is accumulated after the provider reports it, and subsequent consultations are blocked once the observed total reaches the limit. This is not a strict pre-call monetary cap: concurrent in-flight consultations can cross the threshold. SQLite enables WAL and configurable `busy_timeout`; it supports same-host processes on a local filesystem. Implement `AdvisorBudgetStore` for distributed deployment. Budget keys must be stable and host-owned.
+A budget key is optional when only consultation-count limits are used. It is mandatory when `maxNanoAiuPerRun` is configured. The store atomically reserves one attempt before the model call; failed and timed-out calls still consume an attempt. Nano-AIU usage is accumulated after the provider reports it, preferring the session-level `usage.getMetrics` snapshot when available. Subsequent consultations are blocked once the observed total reaches the limit. This is not a strict pre-call Run-wide cap: concurrent in-flight consultations can cross the threshold. The Copilot SDK also has a separate per-session `sessionLimits.maxAiCredits` soft cap, but it is not wired automatically here: the SDK checks usage after model calls (so one response can exceed it), it has a minimum of 30 AI Credits, and exhaustion enters a user-decision flow. That does not safely map to this tool-less, no-human-intervention Advisor or replace the Run-level budget. SQLite enables WAL and configurable `busy_timeout`; it supports same-host processes on a local filesystem. Implement `AdvisorBudgetStore` for distributed deployment. Budget keys must be stable and host-owned.
 
 ### Context ownership
 
@@ -116,7 +115,11 @@ Built-in profiles: `architect`, `security`, `domain`, `engineering`, and `critic
 
 ### Structured response
 
-The result is a discriminated union: `completed` includes structured advice; `advice_unavailable` includes a reason (`redacted`, `provider_refusal`, `unstructured_response`, or `upstream_unavailable`) plus metadata and usage; `budget_exhausted` identifies whether the consultation-count or provider-cost limit was reached. Expected unavailability is a normal result so the Worker can continue its turn. Redaction is reported only when the provider explicitly marks it; malformed output is not mislabeled as redaction.
+The result is a discriminated union: `completed` includes structured advice; `advice_unavailable` includes a reason (`redacted`, `provider_refusal`, `unstructured_response`, `upstream_unavailable`, or `aborted`) plus metadata and usage; `budget_exhausted` identifies whether the consultation-count or provider-cost limit was reached. Expected unavailability is a normal result so the Worker can continue its turn.
+
+The Copilot SDK's public `AssistantMessageData` contract exposes assistant `content` as text; it does not define Anthropic-style `{ type: "redacted" }` content blocks or a standard refusal flag. Advisor-Service therefore does not infer redaction/refusal from undocumented boolean properties or generic text. Use `classifyUnavailableResponse(message)` only when a host/provider adapter has an explicit, documented marker to classify. If the Copilot response is empty or does not match the structured schema and no explicit classifier applies, the result is `unstructured_response`. The `redacted` and `provider_refusal` reasons are extensibility points, not claims that Copilot currently exposes those signals natively.
+
+The `onEvent` lifecycle sink emits `started` after the Advisor session is created, followed by one terminal event (`completed`, `failed`, or `aborted`). A failure/cancellation before session creation emits only the terminal event. Events share a stable `traceId` (generated once if omitted), optional `turnId`, Copilot tool-call ID, Worker session ID and optional Worker agent ID, actual `workerModel`, configured Advisor `model`, consultation ID, start/finish timestamps, duration, and Advisor session ID when created. `failed` carries the `advice_unavailable` outcome and reason; explicit cancellation/SDK aborts use `aborted` and the unavailable reason `aborted`. The `onTraceEvent` sink emits matching `advisor.started`, `advisor.completed`, `advisor.unavailable`, or `advisor.aborted` trace events with the same trace ID. Its top-level `sessionId`/`agentId` identify the Worker for normal trace filtering; `data.advisorSessionId` identifies the isolated Advisor session, avoiding accidental mixing of the two session identities.
 
 A completed result contains:
 - recommendation: `accept`, `reject`, `revise`, or `insufficient_information`
@@ -135,7 +138,15 @@ The service requires an explicit `advisorModel`; `auto` is rejected. `modelPairs
 
 Call `close()` when the owning application shuts down. Each consultation disconnects and deletes its ephemeral session after completion. Event callbacks are best-effort and cannot fail the consultation.
 
-The service subscribes to Copilot SDK `assistant.usage` events. Each call retains its `premiumRequestMultiplier`; the aggregate is named `totalPremiumRequestCost`, matching SDK terminology. `copilotUsage.totalNanoAiu` is preserved as provider-reported AI-credit usage, not USD. Missing metrics remain undefined. The optional `onTraceEvent` sink emits provider-neutral events compatible with `AgentTraceRecorder.record()`. Supply the same `traceId` used by the Worker so `@saga/agent-tracing` can query and aggregate Worker + Advisor events in one Run; use `aggregateAgentTokenUsage` for the combined token view. Advisor-Service deliberately has no direct dependency on `@saga/agent-tracing`.
+Specialist-agent delegation remains the Worker/coordinator's responsibility; Advisor-Service is deliberately not a specialist roster manager and the Advisor receives no tools. The Advisor model is fixed per service instance. If a host needs separate advisor tiers, configure separate service instances and bind each to an explicit allowlisted Worker/Advisor model policy rather than letting the Worker choose an arbitrary model.
+
+Each consultation uses an ephemeral Advisor session that is disconnected and deleted after the result/usage snapshot is collected. The service does not retain a parallel transcript store. Hosts that need durable review or audit history should persist the structured result and correlated trace events under their own retention, access-control and audit policy.
+
+The service subscribes to Copilot SDK `assistant.usage` events for per-call token and multiplier details. Before deleting the isolated Advisor session, it also attempts the SDK's experimental `session.rpc.usage.getMetrics()` snapshot. When available, the session snapshot takes precedence for aggregate `totalNanoAiu` and `totalPremiumRequestCost`; individual calls remain sourced from the live events. If the RPC is absent or fails, the service falls back to the per-call event subtotal.
+
+The usage summary carries `aiCreditsStatus` (`complete`, `partial`, or `unavailable`) so a numeric subtotal is not mistaken for complete accounting. It exposes `aiCreditUsdEquivalent` only when the session reports complete accounting, using the published Copilot AI-credit rate (1 AI Credit = $0.01 USD and the SDK's nano-AIU scaling). This is an AI-credit USD equivalent, **not an invoice amount**; bundled credits, plan allowances and actual payment treatment remain account/billing concerns. See [Copilot SDK usage and billing](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) and [GitHub Copilot billing](https://docs.github.com/en/billing/concepts/product-billing/github-copilot-billing). If completeness is missing or partial, the USD-equivalent field is omitted. When a Run-level Nano-AIU budget is configured, a session-RPC subtotal without an explicit `complete` status fails closed: the partial value remains visible in the result, but the remaining Run budget is treated as consumed so another consultation is not admitted on incomplete accounting. The session metrics RPC is experimental, so pin and test the Copilot SDK/runtime when relying on it.
+
+Each call retains its `premiumRequestMultiplier`; the aggregate is named `totalPremiumRequestCost`, matching SDK terminology. Missing metrics remain undefined. The optional `onTraceEvent` sink emits provider-neutral events compatible with `AgentTraceRecorder.record()`, including the cost source and accounting completeness. Supply the same `traceId` used by the Worker so `@saga/agent-tracing` can query and aggregate Worker + Advisor events in one Run; use `aggregateAgentTokenUsage` for the combined token view. Advisor-Service deliberately has no direct dependency on `@saga/agent-tracing`.
 
 ```ts
 import { aggregateAgentTokenUsage } from "@saga/agent-tracing";

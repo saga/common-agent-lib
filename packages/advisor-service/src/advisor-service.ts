@@ -8,7 +8,7 @@ import { AdvisorContextError, renderAdvisorContext, renderFullConversation } fro
 import { resolveAdvisorProfile, AdvisorProfileError } from "./profiles.js";
 import { ADVISOR_RESPONSE_SCHEMA, parseAdvisorResponse } from "./response.js";
 import { InMemoryAdvisorBudgetStore, AdvisorBudgetExceededError } from "./budget-store.js";
-import { normalizeAdvisorUsageCall, summarizeAdvisorUsage } from "./usage.js";
+import { normalizeAdvisorUsageCall, summarizeAdvisorSessionUsage, summarizeAdvisorUsage } from "./usage.js";
 import type {
   AdvisorConsultationEvent,
   AdvisorConsultationOutcome,
@@ -130,8 +130,36 @@ export class AdvisorService {
     try { await this.options.onEvent?.(event); } catch { /* telemetry is best effort */ }
   }
 
+  private async collectSessionUsage(
+    session: CopilotSession,
+    calls: readonly AdvisorUsageCall[],
+  ): Promise<ReturnType<typeof summarizeAdvisorUsage>> {
+    const usageApi = (session as unknown as {
+      rpc?: { usage?: { getMetrics?: () => Promise<unknown> } };
+    }).rpc?.usage;
+    if (typeof usageApi?.getMetrics !== "function") {
+      return summarizeAdvisorSessionUsage(calls, undefined);
+    }
+    try {
+      return summarizeAdvisorSessionUsage(calls, await usageApi.getMetrics());
+    } catch {
+      // The session metrics RPC is experimental; fall back to live per-call events.
+      return summarizeAdvisorSessionUsage(calls, undefined);
+    }
+  }
+
   private async persistUsage(budgetKey: string | undefined, usage: ReturnType<typeof summarizeAdvisorUsage>): Promise<void> {
-    if (budgetKey && usage.totalNanoAiu !== undefined) {
+    if (!budgetKey) return;
+    const limit = this.options.maxNanoAiuPerRun;
+    if (limit !== undefined && usage.usageSource === "session_rpc" && usage.aiCreditsStatus !== "complete") {
+      // A partial/unavailable/unknown session subtotal cannot safely authorize another call.
+      // Fail closed at the configured Run ceiling without misreporting the partial usage in the result.
+      const current = await this.budgetStore.getNanoAiuUsage(budgetKey);
+      const remaining = Math.max(0, limit - current);
+      if (remaining > 0) await this.budgetStore.recordNanoAiu(budgetKey, remaining);
+      return;
+    }
+    if (usage.totalNanoAiu !== undefined) {
       await this.budgetStore.recordNanoAiu(budgetKey, usage.totalNanoAiu);
     }
   }
@@ -162,7 +190,10 @@ export class AdvisorService {
       }
       byModel[call.model] = current as NonNullable<typeof byModel>[string];
     }
-    const traceUsage = usage.callCount > 0 ? {
+    const hasUsage = usage.callCount > 0
+      || usage.totalNanoAiu !== undefined
+      || usage.totalPremiumRequestCost !== undefined;
+    const traceUsage = hasUsage ? {
       ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
       ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
       ...((usage.inputTokens !== undefined || usage.outputTokens !== undefined)
@@ -173,7 +204,7 @@ export class AdvisorService {
       modelCalls: usage.callCount,
       ...(usage.totalPremiumRequestCost === undefined ? {} : { premiumRequestCost: usage.totalPremiumRequestCost }),
       ...(usage.totalNanoAiu === undefined ? {} : { totalNanoAiu: usage.totalNanoAiu }),
-      source: "provider-event" as const,
+      source: (usage.callCount > 0 ? "provider-event" : "session-metrics") as "provider-event" | "session-metrics",
       ...(Object.keys(byModel).length ? { byModel } : {}),
     } : undefined;
     return {
@@ -181,13 +212,30 @@ export class AdvisorService {
       timestamp: new Date().toISOString(),
       traceId: request.traceId ?? "advisor:" + randomUUID(),
       ...(request.turnId ? { turnId: request.turnId } : {}),
+      ...(request.workerSessionId ? { sessionId: request.workerSessionId } : {}),
+      ...(request.workerAgentId ? { agentId: request.workerAgentId } : {}),
       category: "advisor",
       type,
       ...(durationMs === undefined ? {} : { durationMs }),
       provider: "copilot",
       model,
       ...(traceUsage ? { usage: traceUsage } : {}),
-      data: { ...data, usageCalls: calls },
+      data: {
+        ...data,
+        ...(usage.usageSource || usage.aiCreditsStatus || usage.aiCreditUsdEquivalent !== undefined
+          ? {
+              usageAccounting: {
+                ...(usage.usageSource ? { source: usage.usageSource } : {}),
+                ...(usage.aiCreditsStatus ? { aiCreditsStatus: usage.aiCreditsStatus } : {}),
+                ...(usage.aiCreditUsdEquivalent === undefined ? {} : { aiCreditUsdEquivalent: usage.aiCreditUsdEquivalent }),
+              },
+            }
+          : {}),
+        ...(request.toolCallId ? { toolCallId: request.toolCallId } : {}),
+        ...(request.workerSessionId ? { workerSessionId: request.workerSessionId } : {}),
+        ...(request.workerAgentId ? { workerAgentId: request.workerAgentId } : {}),
+        usageCalls: calls,
+      },
     };
   }
 
@@ -238,16 +286,47 @@ export class AdvisorService {
     }
 
     const consultationId = randomUUID();
+    const traceRequest: AdvisorConsultationRequest = {
+      ...request,
+      traceId: request.traceId ?? `advisor:${consultationId}`,
+    };
     const profile = resolveAdvisorProfile(request.profile, this.profiles);
     if (profile.model && profile.model !== advisorModel) {
       throw new AdvisorModelPolicyError(`Profile '${profile.id}' attempts to override the configured advisorModel.`);
     }
     const model = advisorModel;
     const startedAt = Date.now();
+    const startedAtIso = new Date(startedAt).toISOString();
     const budgetKey = request.budgetKey?.trim();
     const usageCalls: AdvisorUsageCall[] = [];
     const emptyUsage = () => summarizeAdvisorUsage(usageCalls);
-    const metadata = { consultationId, profileId: profile.id, model, contextMode: mode };
+    const metadata = {
+      consultationId,
+      traceId: traceRequest.traceId,
+      ...(request.turnId ? { turnId: request.turnId } : {}),
+      workerModel: request.workerModel,
+      profileId: profile.id,
+      model,
+      contextMode: mode,
+    };
+    const lifecycleBase = {
+      consultationId,
+      traceId: traceRequest.traceId!,
+      ...(request.turnId ? { turnId: request.turnId } : {}),
+      ...(request.toolCallId ? { toolCallId: request.toolCallId } : {}),
+      ...(request.workerSessionId ? { workerSessionId: request.workerSessionId } : {}),
+      ...(request.workerAgentId ? { workerAgentId: request.workerAgentId } : {}),
+      workerModel: request.workerModel!,
+      profileId: profile.id,
+      model,
+      startedAt: startedAtIso,
+    };
+    const lifecycleEnd = (durationMs: number, sessionId?: string) => ({
+      ...lifecycleBase,
+      ...(sessionId ? { sessionId } : {}),
+      finishedAt: new Date().toISOString(),
+      durationMs,
+    });
     if (request.budgetKey !== undefined && !budgetKey) throw new Error("budgetKey must not be empty.");
 
     if (budgetKey && this.options.maxNanoAiuPerRun !== undefined) {
@@ -266,13 +345,16 @@ export class AdvisorService {
       }
     }
 
-    await this.emit({ type: "started", consultationId, profileId: profile.id, model });
     let active: ActiveSession | undefined;
     let abortHandler: (() => void) | undefined;
+    let sessionAbortReason: string | undefined;
+    let sessionIdleAborted = false;
     try {
       const client = await this.getClient();
+      if (request.signal?.aborted || this.closed) throw request.signal?.reason ?? new Error("Consultation aborted.");
       // Validation is performed once at service startup and before the first consultation.
       await this.start();
+      if (request.signal?.aborted || this.closed) throw request.signal?.reason ?? new Error("Consultation aborted.");
       const session = await client.createSession({
         model,
         events: { streaming: true },
@@ -286,6 +368,21 @@ export class AdvisorService {
         const call = normalizeAdvisorUsageCall(event.data);
         if (call) usageCalls.push(call);
       });
+      session.on("abort", (event) => {
+        const reason = (event.data as { reason?: unknown }).reason;
+        if (typeof reason === "string") sessionAbortReason = reason;
+      });
+      session.on("session.idle", (event) => {
+        if ((event.data as { aborted?: unknown }).aborted === true) sessionIdleAborted = true;
+      });
+      await this.emit({ type: "started", ...lifecycleBase, sessionId: session.sessionId });
+      await this.emitTrace(this.traceEvent(traceRequest, "advisor.started", model, emptyUsage(), {
+        consultationId,
+        profileId: profile.id,
+        workerModel: request.workerModel,
+        advisorSessionId: session.sessionId,
+        startedAt: startedAtIso,
+      }));
       if (this.closed) throw new Error("AdvisorService closed while the consultation session was being created.");
 
       const prompt = [
@@ -304,48 +401,97 @@ export class AdvisorService {
       request.signal?.addEventListener("abort", abortHandler, { once: true });
       let message: Awaited<ReturnType<CopilotSession["sendAndWait"]>>;
       try {
+        if (request.signal?.aborted) {
+          abortHandler();
+          throw request.signal.reason ?? new Error("Consultation aborted.");
+        }
         const pending = active.session.sendAndWait({ prompt, responseSchema: ADVISOR_RESPONSE_SCHEMA }, timeoutMs);
-        if (request.signal?.aborted) abortHandler();
         message = await pending;
-        if (request.signal?.aborted) throw request.signal.reason ?? new Error("Consultation aborted.");
+        if (request.signal?.aborted || sessionAbortReason || sessionIdleAborted || this.closed) {
+          throw request.signal?.reason ?? new Error("Consultation aborted.");
+        }
       } catch (error) {
-        const usage = emptyUsage();
+        const usage = await this.collectSessionUsage(active.session, usageCalls);
         await this.persistUsage(budgetKey, usage);
-        const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, "upstream_unavailable", usage, metadata);
-        await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: result.durationMs, usage, error: error instanceof Error ? error.message : String(error) });
-        await this.emitTrace(this.traceEvent(request, "advisor.unavailable", model, usage, { reason: "upstream_unavailable", profileId: profile.id }, result.durationMs));
+        const aborted = request.signal?.aborted || sessionAbortReason !== undefined || sessionIdleAborted || this.closed
+          || (error instanceof Error && error.name === "AbortError");
+        const reason = aborted ? "aborted" : "upstream_unavailable";
+        const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, reason, usage, {
+          ...metadata,
+          ...(sessionAbortReason ? { providerAbortReason: sessionAbortReason } : {}),
+        });
+        const durationMs = result.durationMs;
+        await this.emit({
+          type: aborted ? "aborted" : "failed",
+          ...lifecycleEnd(durationMs, active?.session.sessionId),
+          outcome: "advice_unavailable",
+          reason,
+          usage,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        await this.emitTrace(this.traceEvent(traceRequest, aborted ? "advisor.aborted" : "advisor.unavailable", model, usage, {
+          reason,
+          profileId: profile.id,
+          workerModel: request.workerModel,
+          ...(active ? { advisorSessionId: active.session.sessionId } : {}),
+          ...(sessionAbortReason ? { providerAbortReason: sessionAbortReason } : {}),
+        }, durationMs));
         return result;
       } finally {
         if (abortHandler) request.signal?.removeEventListener("abort", abortHandler);
       }
 
       const data = message?.data as unknown as Record<string, unknown> | undefined;
+      // Copilot's public AssistantMessageData contract exposes content as text; it
+      // does not define Anthropic-style redacted blocks or a standard refusal flag.
+      // Provider-specific adapters may classify explicit markers through this hook.
       const unavailableReason: AdvisorUnavailableReason | undefined =
-        this.options.classifyUnavailableResponse?.(message)
-        ?? (data?.redacted === true || data?.contentRedacted === true ? "redacted"
-          : data?.refusal === true || data?.isRefusal === true ? "provider_refusal"
-          : undefined);
+        this.options.classifyUnavailableResponse?.(message);
       if (unavailableReason) {
-        const usage = emptyUsage();
+        const usage = await this.collectSessionUsage(active.session, usageCalls);
         await this.persistUsage(budgetKey, usage);
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, unavailableReason, usage, metadata);
-        await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: result.durationMs, usage, error: unavailableReason });
-        await this.emitTrace(this.traceEvent(request, "advisor.unavailable", model, usage, { reason: unavailableReason, profileId: profile.id }, result.durationMs));
+        await this.emit({
+          type: "failed",
+          ...lifecycleEnd(result.durationMs, active?.session.sessionId),
+          outcome: "advice_unavailable",
+          reason: unavailableReason,
+          usage,
+          error: unavailableReason,
+        });
+        await this.emitTrace(this.traceEvent(traceRequest, "advisor.unavailable", model, usage, {
+          reason: unavailableReason,
+          profileId: profile.id,
+          workerModel: request.workerModel,
+          ...(active ? { advisorSessionId: active.session.sessionId } : {}),
+        }, result.durationMs));
         return result;
       }
       let response;
       try { response = parseAdvisorResponse(data?.content); }
       catch {
-        const usage = emptyUsage();
+        const usage = await this.collectSessionUsage(active.session, usageCalls);
         await this.persistUsage(budgetKey, usage);
         const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, "unstructured_response", usage, metadata);
-        await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: result.durationMs, usage, error: "unstructured_response" });
-        await this.emitTrace(this.traceEvent(request, "advisor.unavailable", model, usage, { reason: "unstructured_response", profileId: profile.id }, result.durationMs));
+        await this.emit({
+          type: "failed",
+          ...lifecycleEnd(result.durationMs, active?.session.sessionId),
+          outcome: "advice_unavailable",
+          reason: "unstructured_response",
+          usage,
+          error: "unstructured_response",
+        });
+        await this.emitTrace(this.traceEvent(traceRequest, "advisor.unavailable", model, usage, {
+          reason: "unstructured_response",
+          profileId: profile.id,
+          workerModel: request.workerModel,
+          ...(active ? { advisorSessionId: active.session.sessionId } : {}),
+        }, result.durationMs));
         return result;
       }
 
       const durationMs = Date.now() - startedAt;
-      const usage = emptyUsage();
+      const usage = await this.collectSessionUsage(active.session, usageCalls);
       await this.persistUsage(budgetKey, usage);
       const result = {
         status: "completed" as const,
@@ -357,16 +503,48 @@ export class AdvisorService {
         usage,
         response,
       };
-      await this.emit({ type: "completed", consultationId, profileId: profile.id, model, durationMs, usage });
-      await this.emitTrace(this.traceEvent(request, "advisor.completed", model, usage, { profileId: profile.id, consultationId }, durationMs));
+      await this.emit({
+        type: "completed",
+        ...lifecycleEnd(durationMs, active?.session.sessionId),
+        outcome: "completed",
+        usage,
+      });
+      await this.emitTrace(this.traceEvent(traceRequest, "advisor.completed", model, usage, {
+        profileId: profile.id,
+        consultationId,
+        workerModel: request.workerModel,
+        ...(active ? { advisorSessionId: active.session.sessionId } : {}),
+      }, durationMs));
       return result;
     } catch (error) {
-      const usage = emptyUsage();
-      await this.persistUsage(budgetKey, usage);
-      await this.emit({ type: "failed", consultationId, profileId: profile.id, model, durationMs: Date.now() - startedAt, usage, error: error instanceof Error ? error.message : String(error) });
       if (error instanceof AdvisorProfileError) throw error;
-      const result = this.unavailableResult(consultationId, profile, model, Date.now() - startedAt, "upstream_unavailable", usage, metadata);
-      await this.emitTrace(this.traceEvent(request, "advisor.unavailable", model, usage, { reason: "upstream_unavailable", profileId: profile.id }, result.durationMs));
+      const usage = active
+        ? await this.collectSessionUsage(active.session, usageCalls)
+        : emptyUsage();
+      await this.persistUsage(budgetKey, usage);
+      const aborted = request.signal?.aborted || sessionAbortReason !== undefined || sessionIdleAborted || this.closed
+        || (error instanceof Error && error.name === "AbortError");
+      const reason = aborted ? "aborted" : "upstream_unavailable";
+      const durationMs = Date.now() - startedAt;
+      await this.emit({
+        type: aborted ? "aborted" : "failed",
+        ...lifecycleEnd(durationMs, active?.session.sessionId),
+        outcome: "advice_unavailable",
+        reason,
+        usage,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      const result = this.unavailableResult(consultationId, profile, model, durationMs, reason, usage, {
+        ...metadata,
+        ...(sessionAbortReason ? { providerAbortReason: sessionAbortReason } : {}),
+      });
+      await this.emitTrace(this.traceEvent(traceRequest, aborted ? "advisor.aborted" : "advisor.unavailable", model, usage, {
+        reason,
+        profileId: profile.id,
+        workerModel: request.workerModel,
+        ...(active ? { advisorSessionId: active.session.sessionId } : {}),
+        ...(sessionAbortReason ? { providerAbortReason: sessionAbortReason } : {}),
+      }, result.durationMs));
       return result;
     } finally {
       if (abortHandler) request.signal?.removeEventListener("abort", abortHandler);

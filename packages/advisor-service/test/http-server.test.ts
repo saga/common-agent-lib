@@ -69,6 +69,7 @@ test("HTTP budget key is derived by the host, not accepted from the caller", asy
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        workerModel: "worker-model",
         question: "Review this decision",
         context: { objective: "Test", currentTask: "Verify quota scope" },
         runId: "run-7",

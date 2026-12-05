@@ -38,6 +38,16 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
       });
       return { data: { content: JSON.stringify(response) } };
     },
+    rpc: {
+      usage: {
+        getMetrics: async () => ({
+          aiCreditsStatus: "complete",
+          totalNanoAiu: 1_500_000_000,
+          totalPremiumRequestCost: 1.25,
+          modelMetrics: {},
+        }),
+      },
+    },
     abort: async () => undefined,
     disconnect: async () => undefined,
   };
@@ -75,11 +85,32 @@ test("consultation returns SDK usage and includes it in lifecycle events", async
   assert.equal(result.usage.cacheReadTokens, 25);
   assert.equal(result.usage.calls[0]?.premiumRequestMultiplier, 1.25);
   assert.equal(result.usage.totalPremiumRequestCost, 1.25);
-  assert.equal(result.usage.totalNanoAiu, 375_000_000);
+  assert.equal(result.usage.totalNanoAiu, 1_500_000_000);
+  assert.equal(result.usage.aiCreditsStatus, "complete");
+  assert.equal(result.usage.aiCreditUsdEquivalent, 0.015);
+  assert.equal(result.usage.usageSource, "session_rpc");
   assert.equal(events.find((event) => event.type === "completed")?.usage?.inputTokens, 120);
+  const completedTrace = traceEvents.find((event) => (event as { type?: string }).type === "advisor.completed");
   assert.equal(traceEvents[0]?.traceId, "worker-run-trace");
-  assert.equal(traceEvents[0]?.usage?.modelCalls, 1);
+  assert.equal(completedTrace?.traceId, "worker-run-trace");
+  assert.equal(completedTrace?.usage?.modelCalls, 1);
+  const startedEvent = events.find((event) => event.type === "started") as unknown as {
+    traceId: string; turnId?: string; workerModel: string; sessionId?: string; startedAt: string;
+  };
+  const completedEvent = events.find((event) => event.type === "completed") as unknown as {
+    traceId: string; turnId?: string; workerModel: string; sessionId?: string; startedAt: string; finishedAt?: string; durationMs?: number;
+  };
+  assert.equal(startedEvent.traceId, "worker-run-trace");
+  assert.equal(startedEvent.turnId, "worker-turn-1");
+  assert.equal(startedEvent.workerModel, "worker-model");
+  assert.equal(startedEvent.sessionId, "advisor-session-1");
+  assert.ok(startedEvent.startedAt);
+  assert.equal(completedEvent.traceId, "worker-run-trace");
+  assert.equal(completedEvent.sessionId, "advisor-session-1");
+  assert.ok(completedEvent.finishedAt);
+  assert.ok(completedEvent.durationMs !== undefined);
   assert.equal(await advisor.getBudgetUsage("run-1"), 1);
+  assert.equal(await advisor.getNanoAiuBudgetUsage("run-1"), 1_500_000_000);
 
   const exhausted = await advisor.consult({
       question: "A second consultation",
@@ -96,7 +127,9 @@ test("Nano-AIU cost budget blocks later consultations after provider usage reach
   let usageHandler: ((event: { data: unknown }) => void) | undefined;
   const session = {
     sessionId: "advisor-cost-session",
-    on: (_name: string, handler: (event: { data: unknown }) => void) => { usageHandler = handler; },
+    on: (eventName: string, handler: (event: { data: unknown }) => void) => {
+      if (eventName === "assistant.usage") usageHandler = handler;
+    },
     sendAndWait: async () => {
       usageHandler?.({ data: { model: "advisor-model", inputTokens: 10, outputTokens: 5, copilotUsage: { totalNanoAiu: 200 } } });
       return { data: { content: JSON.stringify(response) } };
@@ -129,5 +162,60 @@ test("Nano-AIU cost budget blocks later consultations after provider usage reach
   const second = await advisor.consult(request);
   assert.equal(second.status, "budget_exhausted");
   if (second.status === "budget_exhausted") assert.equal(second.reason, "provider_cost");
+  await advisor.close();
+});
+
+
+test("incomplete session billing subtotal fails closed for later Run consultations", async () => {
+  let created = 0;
+  const session = {
+    sessionId: "partial-usage-session",
+    on: () => () => undefined,
+    sendAndWait: async () => ({ data: { content: JSON.stringify(response) } }),
+    rpc: {
+      usage: {
+        getMetrics: async () => ({
+          aiCreditsStatus: "partial",
+          totalNanoAiu: 500_000_000,
+          totalPremiumRequestCost: 1,
+          modelMetrics: {},
+        }),
+      },
+    },
+    abort: async () => undefined,
+    disconnect: async () => undefined,
+  };
+  const client = {
+    start: async () => undefined,
+    listModels: async () => [{ id: "advisor-model" }],
+    stop: async () => undefined,
+    createSession: async () => { created += 1; return session; },
+    deleteSession: async () => undefined,
+  } as unknown as CopilotClient;
+  const advisor = new AdvisorService({
+    createClient: () => client,
+    advisorModel: "advisor-model",
+    modelPairs: [{ workerModel: "worker-model", advisorModel: "advisor-model" }],
+    maxNanoAiuPerRun: 2_000_000_000,
+  });
+  const first = await advisor.consult({
+    workerModel: "worker-model",
+    budgetKey: "partial-run",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  assert.equal(first.status, "completed");
+  assert.equal(first.usage.aiCreditsStatus, "partial");
+  assert.equal(first.usage.totalNanoAiu, 500_000_000);
+  assert.equal(first.usage.aiCreditUsdEquivalent, undefined);
+  assert.equal(await advisor.getNanoAiuBudgetUsage("partial-run"), 2_000_000_000);
+
+  const second = await advisor.consult({
+    workerModel: "worker-model",
+    budgetKey: "partial-run",
+    context: { objective: "Goal", currentTask: "Task" },
+  });
+  assert.equal(second.status, "budget_exhausted");
+  assert.equal(second.reason, "provider_cost");
+  assert.equal(created, 1);
   await advisor.close();
 });

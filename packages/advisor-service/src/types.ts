@@ -56,6 +56,12 @@ export interface AdvisorConsultationRequest {
   workerModel?: string;
   traceId?: string;
   turnId?: string;
+  /** Copilot SDK tool-call identity, when invoked through the custom-tool adapter. */
+  toolCallId?: string;
+  /** Copilot SDK Worker session identity; distinct from the Advisor session ID. */
+  workerSessionId?: string;
+  /** Copilot SDK sub-agent identity, when the caller is attributed to one. */
+  workerAgentId?: string;
   currentDecision?: string;
   alternatives?: readonly string[];
   context?: AdvisorContext;
@@ -90,8 +96,12 @@ export interface AdvisorUsageSummary {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   totalPremiumRequestCost?: number;
-  /** Sum of provider-reported nano-AI units; do not present as USD. */
+  /** Provider-reported nano-AIU subtotal/total; completeness is expressed separately. */
   totalNanoAiu?: number;
+  aiCreditsStatus?: "complete" | "partial" | "unavailable";
+  /** AI-credit USD equivalent, populated only for complete session accounting. Not an invoice amount. */
+  aiCreditUsdEquivalent?: number;
+  usageSource?: "session_rpc" | "per_call_events";
 }
 
 export interface AdvisorFinding {
@@ -116,7 +126,8 @@ export type AdvisorUnavailableReason =
   | "redacted"
   | "provider_refusal"
   | "unstructured_response"
-  | "upstream_unavailable";
+  | "upstream_unavailable"
+  | "aborted";
 
 export interface AdvisorUnavailableResult {
   status: "advice_unavailable";
@@ -155,11 +166,23 @@ export interface AdvisorConsultationResult {
 }
 
 export interface AdvisorConsultationEvent {
-  type: "started" | "completed" | "failed";
+  type: "started" | "completed" | "failed" | "aborted";
   consultationId: string;
+  /** Stable Run correlation ID; generated once when the caller does not supply one. */
+  traceId: string;
+  turnId?: string;
+  toolCallId?: string;
+  workerSessionId?: string;
+  workerAgentId?: string;
+  workerModel: string;
   profileId: string;
-  model?: string;
+  model: string;
+  sessionId?: string;
+  startedAt: string;
+  finishedAt?: string;
   durationMs?: number;
+  outcome?: "completed" | "advice_unavailable";
+  reason?: AdvisorUnavailableReason;
   usage?: AdvisorUsageSummary;
   error?: string;
 }
@@ -195,6 +218,9 @@ export interface AdvisorTraceEvent {
   timestamp: string;
   traceId: string;
   turnId?: string;
+  /** Worker session used for trace filtering; Advisor session is carried in data.advisorSessionId. */
+  sessionId?: string;
+  agentId?: string;
   category: "advisor";
   type: string;
   status?: string;
@@ -211,7 +237,7 @@ export interface AdvisorTraceEvent {
     modelCalls: number;
     premiumRequestCost?: number;
     totalNanoAiu?: number;
-    source: "provider-event";
+    source: "provider-event" | "session-metrics";
     byModel?: Record<string, {
       inputTokens?: number;
       outputTokens?: number;
