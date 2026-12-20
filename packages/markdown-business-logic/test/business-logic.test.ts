@@ -102,6 +102,16 @@ test('LLM Structured Output Schema 不允许模型自行输出 confirmed 或 Rev
   const forged = JSON.parse(JSON.stringify(extraction)) as { blocks: Array<{ claims: Array<Record<string, unknown>> }> };
   forged.blocks[0]!.claims[0]!.status = 'confirmed';
   assert.equal(BusinessLogicExtractionSchema.safeParse(forged).success, false);
+
+  const forgedReview = JSON.parse(JSON.stringify(extraction)) as {
+    blocks: Array<{ claims: Array<Record<string, unknown>> }>;
+  };
+  forgedReview.blocks[0]!.claims[0]!.review = {
+    reviewer: { id: 'llm', kind: 'human' },
+    reviewedAt: '2026-12-20T01:00:00.000Z',
+    rationale: '模型自行填写的确认记录。',
+  };
+  assert.equal(BusinessLogicExtractionSchema.safeParse(forgedReview).success, false);
 });
 
 test('完整 IR Schema 拒绝没有人工 Review 的 confirmed Claim', () => {

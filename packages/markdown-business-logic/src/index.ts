@@ -103,7 +103,7 @@ export const BusinessLogicExtractionClaimSchema = z.object({
   statement: NonEmptyStringSchema,
   status: BusinessLogicExtractionStatusSchema.default('unknown'),
   evidenceIds: z.array(NonEmptyStringSchema).default([]),
-});
+}).strict();
 export type BusinessLogicExtractionClaim = z.infer<typeof BusinessLogicExtractionClaimSchema>;
 
 export const BusinessLogicBlockSchema = z.object({
@@ -127,7 +127,7 @@ const BusinessLogicExtractionBlockSchema = z.object({
   body: z.string().default(''),
   claims: z.array(BusinessLogicExtractionClaimSchema).default([]),
   line: z.number().int().positive().optional(),
-});
+}).strict();
 
 function validateReferences(
   value: {
@@ -192,7 +192,7 @@ export const BusinessLogicExtractionSchema = z.object({
   description: z.string().default(''),
   evidence: z.array(BusinessLogicEvidenceSchema).default([]),
   blocks: z.array(BusinessLogicExtractionBlockSchema).default([]),
-}).superRefine(validateReferences);
+}).strict().superRefine(validateReferences);
 export type BusinessLogicExtraction = z.infer<typeof BusinessLogicExtractionSchema>;
 
 export const BusinessLogicIssueSchema = z.object({
