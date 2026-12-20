@@ -100,7 +100,7 @@ interest = balance * annualRate / annualBasis
 
 Evidence 由 Definition 统一保存，Claim 通过 `evidenceIds` 引用。Evidence 类型包括 source、document、data 和 other。
 
-源代码 Evidence 必须具有 Source Mapping：
+源代码 Evidence 必须具有 Source Mapping，至少包含源文件 URI，以及 symbol 或起始行：
 
 | Markdown 属性 | 含义 |
 |---|---|

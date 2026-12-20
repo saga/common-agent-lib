@@ -211,6 +211,16 @@ status: confirmed
   assert.ok(parsed.issues.some((issue) => issue.code === 'invalid-definition'));
 });
 
+test('非法源代码范围会返回 Parser issue，不会中断解析', () => {
+  const result = parseBusinessLogicMarkdown(`## @logic demo
+## @rule invalid-range
+source: src/demo.cbl
+sourceRange: 20-10
+这是一条有问题的来源引用。
+`);
+  assert.ok(result.issues.some((issue) => issue.code === 'invalid-source-mapping'));
+});
+
 test('CRLF Frontmatter 保留 Markdown 行号，并单独记录原始源文件行号', () => {
   const crlf = [
     '---',

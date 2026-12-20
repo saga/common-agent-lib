@@ -27,6 +27,13 @@ export const BusinessLogicSourceMappingSchema = z.object({
   endColumn: z.number().int().positive().optional(),
   sourceRevision: NonEmptyStringSchema.optional(),
 }).superRefine((mapping, context) => {
+  if (!mapping.symbol && mapping.startLine === undefined) {
+    context.addIssue({
+      code: 'custom',
+      path: ['startLine'],
+      message: 'Source Mapping 必须包含 symbol 或 startLine。',
+    });
+  }
   if (mapping.startLine !== undefined && mapping.endLine !== undefined && mapping.endLine < mapping.startLine) {
     context.addIssue({ code: 'custom', path: ['endLine'], message: 'endLine 不能小于 startLine。' });
   }
@@ -188,22 +195,25 @@ export const BusinessLogicExtractionSchema = z.object({
 }).superRefine(validateReferences);
 export type BusinessLogicExtraction = z.infer<typeof BusinessLogicExtractionSchema>;
 
-export interface BusinessLogicIssue {
-  code:
-    | 'missing-logic' | 'duplicate-logic' | 'missing-block' | 'duplicate-block'
-    | 'unknown-block' | 'unknown-attribute' | 'invalid-status' | 'empty-evidence'
-    | 'invalid-source-mapping' | 'invalid-definition' | 'missing-claim'
-    | 'claim-not-confirmed' | 'claim-without-evidence';
-  line: number;
-  blockId?: string;
-  claimId?: string;
-  message: string;
-}
+export const BusinessLogicIssueSchema = z.object({
+  code: z.enum([
+    'missing-logic', 'duplicate-logic', 'missing-block', 'duplicate-block',
+    'unknown-block', 'unknown-attribute', 'invalid-status', 'empty-evidence',
+    'invalid-source-mapping', 'invalid-definition', 'missing-claim',
+    'claim-not-confirmed', 'claim-without-evidence',
+  ]),
+  line: z.number().int().positive(),
+  blockId: NonEmptyStringSchema.optional(),
+  claimId: NonEmptyStringSchema.optional(),
+  message: NonEmptyStringSchema,
+});
+export type BusinessLogicIssue = z.infer<typeof BusinessLogicIssueSchema>;
 
-export interface ParsedBusinessLogic {
-  definition?: BusinessLogicDefinition;
-  issues: BusinessLogicIssue[];
-}
+export const ParsedBusinessLogicSchema = z.object({
+  definition: BusinessLogicDefinitionSchema.optional(),
+  issues: z.array(BusinessLogicIssueSchema),
+});
+export type ParsedBusinessLogic = z.infer<typeof ParsedBusinessLogicSchema>;
 
 interface MutableEvidenceSection {
   evidence: BusinessLogicEvidence[];
@@ -531,8 +541,18 @@ export function parseBusinessLogicMarkdown(markdown: string): ParsedBusinessLogi
     if (key === 'source' || key === 'document' || key === 'data' || key === 'evidence') {
       addEvidence(section, key === 'evidence' ? 'other' : key, value, ownerId, line, blockId, claimId);
     } else if (key.startsWith('source')) {
-      if (!updateSourceMapping(section, key, value)) {
-        addIssue('invalid-source-mapping', line, 'Source Mapping 属性格式无效：' + key + ': ' + value, blockId, claimId);
+      try {
+        if (!updateSourceMapping(section, key, value)) {
+          addIssue('invalid-source-mapping', line, 'Source Mapping 属性格式无效：' + key + ': ' + value, blockId, claimId);
+        }
+      } catch (error) {
+        addIssue(
+          'invalid-source-mapping',
+          line,
+          error instanceof Error ? error.message : 'Source Mapping 格式无效。',
+          blockId,
+          claimId,
+        );
       }
     } else {
       section.attributes[key] = value;
