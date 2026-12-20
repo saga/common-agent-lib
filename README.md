@@ -17,7 +17,7 @@
 | `@saga/agent-context-explorer` | LLM 请求/响应检查、saga AgentEvent / Trajectory 适配、Session 时间轴、Tool 生命周期、Usage / Context Usage、Provenance、Compaction 分析、Ant Design + Ant Design X Debugger | React, antd, @ant-design/x (peer) |
 | `@saga/agent-knowledge` | Knowledge schema、provenance、抽取契约、catalog、deterministic retrieval、safe rendering | `zod` |
 | `@saga/markdown-workflow` | Markdown → AST → validate → facts → Journey state / route | 无 |
-| `@saga/markdown-business-logic` | 业务逻辑规格 Markdown → Definition → 结构校验；支持流程、规则、计算、状态、实体、场景和 Evidence | 无（独立 package） |
+| `@saga/markdown-business-logic` | 业务逻辑规格 Markdown → Zod IR → Claim/Evidence 校验 → 人工审核门禁 | `zod`（无内部 package 依赖） |
 | `@saga/agent-skill` | SKILL.md manifest、`metadata.kind`、Skill discovery 和 capability/workflow 边界 | `yaml` + `zod` |
 | `@saga/agent-structured-output` | Provider-neutral 的结构化输出解析和最终 Schema 校验 | `zod` |
 | `@saga/agent-eval` | Eval case、observation、code/model/human grader 和结果汇总 | 无 |
@@ -193,7 +193,11 @@ declared outcome → next node
 
 ## Business Logic Specification
 
-`@saga/markdown-business-logic` 是独立的业务逻辑规格 Markdown parser / validator，用于记录遗留系统的业务流程、规则、计算、状态、实体、场景和来源 Evidence。它与 `@saga/markdown-workflow` 没有依赖关系：前者描述系统实际执行的业务语义，后者描述 Agent 如何推进任务。业务正文保持普通 Markdown，不包含表达式执行引擎或代码生成 Runtime。
+`@saga/markdown-business-logic` 是独立的业务逻辑规格 Markdown parser、Zod IR 和 validator，用于记录遗留系统的流程、规则、计算、状态、实体、场景及其 Claim / Evidence / Source Mapping。
+
+它与 `@saga/markdown-workflow` 没有依赖关系：前者描述遗留系统实际执行的业务语义，后者描述 Agent 如何推进任务。LLM 抽取输出使用不含 `confirmed` 状态的 Zod Schema；只有宿主完成审核身份与权限检查后，才能确认 Claim。目标代码生成前必须通过 `validateForGeneration()` 门禁。
+
+设计目标与边界见 [ADR 0023](docs/adr/0023-markdown-business-logic-specification.md)，使用方式见 [package README](packages/markdown-business-logic/README.md)。
 
 ## 为什么不做一个“大一统 Agent Framework”
 
