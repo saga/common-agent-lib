@@ -214,7 +214,7 @@ status: confirmed
 test('非法源代码范围会返回 Parser issue，不会中断解析', () => {
   const result = parseBusinessLogicMarkdown(`## @logic demo
 ## @rule invalid-range
-source: src/demo.cbl
+source: src/demo.cbl#MAIN
 sourceRange: 20-10
 这是一条有问题的来源引用。
 `);
