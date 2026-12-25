@@ -21,10 +21,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@microsoft/copilot-sdk": "^2.0.13"
+    "@microsoft/copilot-sdk": "^2.0.16"
   },
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24.13"
   },
   "devDependencies": {
     "@types/node": "^26.6.6"

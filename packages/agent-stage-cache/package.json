@@ -22,7 +22,7 @@
     "prepare": "npm run build"
   },
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24.13"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
