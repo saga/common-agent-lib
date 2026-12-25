@@ -42,6 +42,7 @@ document: docs/interest-specification.pdf#page=4
 
 ### @claim inferred-exception
 status: inferred
+data: legacy-source-branch-coverage-notes
 
 无效账户可能被跳过；需要进一步核实。
 
@@ -196,11 +197,11 @@ test('源代码 Evidence 必须有 Source Mapping，且源代码行范围有效'
 test('代码围栏中的 DSL 示例不会生成真实 Block 或 Claim', () => {
   const result = parseAndValidateBusinessLogic(`## @logic demo
 ## @calculation formula
-```text
+\`\`\`text
 ## @rule fake
 ### @claim fake-claim
 status: confirmed
-```
+\`\`\`
 公式说明。
 `);
   assert.equal(result.definition?.blocks.some((item) => item.id === 'fake'), false);

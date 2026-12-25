@@ -194,3 +194,9 @@ test('applies and diffs typed workflow changes', () => {
   const replayed = applyWorkflowChanges(before, diff);
   assert.deepEqual(replayed, after);
 });
+
+test('ignores workflow headings and routes inside fenced code blocks',()=>{
+ const md=['## @flow demo','','## @task real','','~~~markdown','## @task fake','success -> fake','~~~','','## @end done'].join('\n');
+ const parsed=parseWorkflowMarkdown(md);
+ assert.deepEqual(parsed.definition?.nodes.map((n:any)=>n.id),['real','done']);
+});

@@ -23,7 +23,11 @@ test('persists and reloads the complete Shanghai AI-cause case with immutable so
       auditId: shanghaiAiClaimAuditId, id: 'graph-snapshot',
       role: 'graph_snapshot', bytes: fixture.graphBytes, mediaType: 'application/json',
     });
-    const { ledger } = createShanghaiAiClaimCase({ originalArtifact, graphArtifact });
+    const sourceArtifacts = fixture.sourceCaptures.map((item) => store.putArtifact({
+      auditId: shanghaiAiClaimAuditId, id: item.id,
+      role: 'source_capture', bytes: item.bytes, mediaType: 'text/plain',
+    }));
+    const { ledger } = createShanghaiAiClaimCase({ originalArtifact, graphArtifact, sourceArtifacts });
     const revision = store.saveAudit(ledger);
     const restored = store.loadAudit(shanghaiAiClaimAuditId);
     assert.equal(revision.revision, 1);

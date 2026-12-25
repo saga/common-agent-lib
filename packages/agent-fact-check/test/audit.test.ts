@@ -79,7 +79,7 @@ function baseLedger(): AuditLedger {
       id: 'block-1', kind: 'paragraph', locator: 'page 1, paragraph 1',
       disposition: 'claim', claimIds: ['claim-1'],
     }],
-    claims: [claim],
+    claims: [structuredClone(claim)],
     claimRecords: [{
       claimId: 'claim-1', blockIds: ['block-1'], status: 'completed',
       counterEvidenceSearchRequired: false,
@@ -109,13 +109,13 @@ function baseLedger(): AuditLedger {
       reportedValue: 0.2, calculatedValue: 0.2, formula: '(current-previous)/previous',
       inputs: { previous: 100, current: 120 }, passed: true,
     }],
-    credibilityRatings: [claimCredibilityRating],
+    credibilityRatings: [structuredClone(claimCredibilityRating)],
     challengeSelection: {
       trigger: 'not_selected', sampleRate: 0, maxRandomTargets: 3, samplingKey: 'test-seed:audit-1',
       policyVersion: 'challenger-sampling-v1', decidedAt: '2026-11-29T12:00:00Z',
       decisions: [], reason: 'No challenge target was selected in this base fixture.',
     },
-    assessments: [assessment],
+    assessments: [structuredClone(assessment)],
     status: 'completed',
     createdAt: '2026-11-29T11:00:00Z',
     completedAt: '2026-11-29T12:00:00Z',
@@ -701,7 +701,7 @@ function attachTrustedSourceChallenge(ledger: AuditLedger): void {
     id: 'trusted-source-passage',
     sourceId: 'trusted-evidence-source',
     text: 'The inspected source passage.',
-    location: { quote: 'The inspected source passage.' },
+    location: { page: 1, quote: 'The inspected source passage.' },
   });
   ledger.evidenceLinks.push({
     claimId: 'claim-1', evidencePassageId: 'trusted-source-passage',

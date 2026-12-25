@@ -105,3 +105,12 @@ test('consolidation result envelope validates proposals and processed source cov
   assert.deepEqual(result.processedRecordIds, ['m-1', 'm-2']);
   assert.throws(() => parseMemoryConsolidationResult({ proposals: [], processedRecordIds: 'bad', notes: [] }));
 });
+
+test('rejects non-finite window budgets and self-assigned confirmed status in proposals',()=>{
+ assert.throws(()=>buildWorkingMemory([record(1,'a')],{maxItems:NaN,maxChars:100}),/maxItems/);
+ assert.throws(()=>buildWorkingMemory([record(1,'a')],{maxItems:10,maxChars:NaN}),/maxChars/);
+ const parsed=MemoryChangeProposalSchema.safeParse({id:'p1',scope:'s',operation:'add',targetRecordIds:[],proposedRecord:record(2,'promote'),relationships:[],rationale:'r',evidenceRefs:[],createdAt:new Date(2026,0,2).toISOString()});
+ const confirmed=MemoryChangeProposalSchema.safeParse({id:'p2',scope:'s',operation:'add',targetRecordIds:[],proposedRecord:{...record(2,'promote'),status:'confirmed'},relationships:[],rationale:'r',evidenceRefs:[],createdAt:new Date(2026,0,2).toISOString()});
+ assert.equal(parsed.success,true);
+ assert.equal(confirmed.success,false);
+});

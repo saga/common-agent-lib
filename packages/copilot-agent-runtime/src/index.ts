@@ -1,7 +1,7 @@
 import {
   CopilotClient,
   type CopilotSession,
-} from '@github/copilot-sdk';
+} from '@microsoft/copilot-sdk';
 
 export type CopilotCreateSessionConfig =
   Parameters<CopilotClient['createSession']>[0];
@@ -18,10 +18,7 @@ export type CopilotSessionResult =
  *
  * Apply the selected callbacks to both createSession and resumeSession config objects.
  */
-export interface CopilotSessionPolicy {
-  onPermissionRequest?: CopilotCreateSessionConfig["onPermissionRequest"];
-  onMcpAuthRequest?: CopilotCreateSessionConfig["onMcpAuthRequest"];
-}
+export type CopilotSessionPolicy = Pick<CopilotCreateSessionConfig, "permissions" | "mcp">;
 
 /** Per-model usage delta, normalized across Copilot SDK metric/event shapes. */
 export interface CopilotModelUsageDelta {
@@ -97,14 +94,16 @@ export function isCopilotSessionNotFound(error: unknown): boolean {
     || /\b(?:does not exist|has been deleted)\b.{0,100}session/i.test(message);
 }
 
-/** Read cumulative usage without making session.usage a hard compile-time dependency on SDK typings. */
+/** Read cumulative usage from session.rpc.usage.getMetrics() (SDK 2.x API). */
 export async function getCopilotSessionUsageMetrics(
   session: CopilotSession,
 ): Promise<Record<string, unknown> | undefined> {
   try {
-    const usage = (session as unknown as { usage?: { getMetrics?: () => Promise<unknown> } }).usage;
-    if (!usage?.getMetrics) return undefined;
-    const metrics = await usage.getMetrics();
+    const rpcUsage = (session as unknown as { rpc?: { usage?: { getMetrics?: () => Promise<unknown> } } }).rpc?.usage;
+    const legacyUsage = (session as unknown as { usage?: { getMetrics?: () => Promise<unknown> } }).usage;
+    const getMetrics = rpcUsage?.getMetrics ?? legacyUsage?.getMetrics;
+    if (!getMetrics) return undefined;
+    const metrics = await (rpcUsage?.getMetrics ? rpcUsage.getMetrics() : (legacyUsage!.getMetrics as () => Promise<unknown>)());
     return metrics && typeof metrics === 'object' ? metrics as Record<string, unknown> : undefined;
   } catch {
     return undefined;
@@ -313,6 +312,8 @@ export interface CopilotTurnResult {
 export interface CopilotAgentRuntimeOptions {
   createClient?: () => CopilotClient;
   abortIdleGraceMs?: number;
+  /** SDK client options for the default client factory. Defaults to { mode: "coding-agent" }. */
+  clientOptions?: ConstructorParameters<typeof CopilotClient>[0];
 }
 
 /**
@@ -332,7 +333,7 @@ export class CopilotAgentRuntime {
 
   constructor(options: CopilotAgentRuntimeOptions = {}) {
     this.abortIdleGraceMs = options.abortIdleGraceMs ?? 10_000;
-    this.createClient = options.createClient ?? (() => new CopilotClient());
+    this.createClient = options.createClient ?? (() => new CopilotClient(options.clientOptions ?? { mode: 'coding-agent' }));
   }
 
   /**

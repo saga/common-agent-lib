@@ -242,7 +242,7 @@ export function collectMaterialChallengeRisks(input: ChallengeCandidateInput): M
 }
 
 const EXPLICIT_CHALLENGE = /(?:挑战|质疑|反证|反驳|压力测试|找漏洞|挑错|grill(?:ing)?|challenge(?:r)?|stress[- ]?test|falsif(?:y|ication)|red[- ]?team|devil['’]?s advocate)/i;
-const DISABLE_CHALLENGE = /(?:不要|别|不做|不需要|无需|不启用|不进行|不执行|不开展|不再|不).{0,10}(?:挑战|质疑|反证|挑战者)|\b(?:no|skip|disable|turn off)\s+(?:the\s+)?(?:challenger|challenge|grilling)\b|\b(?:do not|don't)\s+(?:run|use|start|perform)\s+(?:the\s+)?(?:challenger|challenge|grilling)\b/i;
+const DISABLE_CHALLENGE = /(?:不要|别|不做|不需要|无需|不启用|不进行|不执行|不开展|不再|不).{0,10}(?:挑战|质疑|反证|挑战者)|\b(?:no|skip|disable|turn off)\s+(?:the\s+)?(?:challenger|challenge|grilling)\b|\b(?:do not|don't)\s+(?:(?:run|use|start|perform)\s+(?:the\s+)?)?(?:challenger|challenge|grilling)\b/i;
 
 function hash32(value: string): number {
   let hash = 0x811c9dc5;

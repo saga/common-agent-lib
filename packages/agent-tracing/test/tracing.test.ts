@@ -175,3 +175,15 @@ test('runSpan records success and failure durations without swallowing operation
   assert.equal(events[1].parentEventId, events[0].id);
   assert.equal(events[3].parentEventId, events[2].id);
 });
+
+test('redacts camelCase token credential keys in event data and metadata',async()=>{
+ const store=new InMemoryTraceStore();
+ const recorder=new AgentTraceRecorder(store);
+ const event=await recorder.record({type:'custom',data:{accessToken:'tok-1',sessionToken:'tok-2',tokenLimit:100},metadata:{refreshToken:'tok-3'}});
+ const d=event.data as Record<string,unknown>;
+ assert.equal(d.accessToken,'[REDACTED]');
+ assert.equal(d.sessionToken,'[REDACTED]');
+ assert.equal(d.tokenLimit,100);
+ assert.equal((event.metadata as Record<string,unknown>).refreshToken,'[REDACTED]');
+ await store.close();
+});

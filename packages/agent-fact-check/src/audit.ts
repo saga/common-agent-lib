@@ -641,6 +641,11 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (record.status === 'no_relevant_evidence' && assessment?.verdict !== 'unverifiable') {
       issue('invalid_no_evidence_verdict', 'No relevant evidence must not be represented as contradicted or supported.', record.claimId, 'assessments.verdict');
     }
+    if (record.status === 'no_relevant_evidence') {
+      const searched = ledger.searches.some((x) => x.claimIds.includes(record.claimId)
+        && ['support', 'counter', 'independent'].includes(x.intent) && x.status === 'completed');
+      if (!searched) issue('no_evidence_without_search', 'No-evidence Claim status requires a completed support or counter search.', record.claimId, 'searches');
+    }
     const priority = ledger.claims.find((x) => x.id === record.claimId)?.priority;
     if ((record.counterEvidenceSearchRequired || priority === 'critical' || priority === 'high')
       && !record.counterEvidenceNotFeasibleReason?.trim()) {
@@ -665,14 +670,14 @@ export function validateAuditLedger(ledger: AuditLedger): AuditValidationResult 
     if (assertion.claimIds.length === 0) {
       issue('relation_assertion_missing_claim', 'Relation assertion must map to at least one original Claim.', assertion.id, 'relationAssertions.claimIds');
     }
+    if (assertion.sourceDocumentId !== ledger.document.document.documentId) {
+      issue('relation_assertion_source_mismatch', 'Relation assertion source document differs from its Claim source document.', assertion.id, 'relationAssertions.sourceDocumentId');
+    }
     for (const claimId of assertion.claimIds) {
       const claim = ledger.claims.find((item) => item.id === claimId);
       if (!claim) {
         issue('relation_assertion_unknown_claim', 'Relation assertion refers to an unknown Claim.', assertion.id, 'relationAssertions.claimIds');
         continue;
-      }
-      if (claim.document.documentId !== assertion.sourceDocumentId) {
-        issue('relation_assertion_source_mismatch', 'Relation assertion source document differs from its Claim source document.', assertion.id, 'relationAssertions.sourceDocumentId');
       }
       if (assertion.sourceQuote.trim()
         && !claim.text.includes(assertion.sourceQuote)

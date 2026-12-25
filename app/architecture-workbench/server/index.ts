@@ -698,8 +698,12 @@ if (process.env.NODE_ENV==="production" && existsSync(resolve("dist/index.html")
 app.use((error:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
   console.error(error); res.status(500).json({error:error instanceof Error ? error.message : "Internal server error"});
 });
-app.listen(port,()=>{
-  console.log("Architecture Workbench API listening on http://localhost:"+port);
+const listenHost = process.env.HOST || "127.0.0.1";
+if (!["127.0.0.1", "localhost", "::1"].includes(listenHost) && process.env.NODE_ENV === "production") {
+  console.warn("WARNING: binding to non-loopback host " + listenHost + "; REST /api/* uses demo x-demo-user-id identity without authentication.");
+}
+app.listen(port, listenHost, () => {
+  console.log("Architecture Workbench API listening on http://"+listenHost+":"+port);
   console.log("SQLite database: "+(process.env.DATABASE_PATH || "./data/architecture-workbench.sqlite"));
   console.log("MCP Skills endpoint: http://localhost:"+port+"/mcp ("+publishedSkillCount+" skills)");
 });

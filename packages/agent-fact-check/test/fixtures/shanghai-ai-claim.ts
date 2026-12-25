@@ -22,7 +22,13 @@ export const shanghaiAiClaimAuditId = 'case-shanghai-ai-mayor-2026-11-29';
 export function createShanghaiAiClaimCase(input: {
   originalArtifact?: AuditArtifactReference;
   graphArtifact?: AuditArtifactReference;
-} = {}): { ledger: AuditLedger; originalBytes: Uint8Array; graphBytes: Uint8Array } {
+  sourceArtifacts?: AuditArtifactReference[];
+} = {}): {
+  ledger: AuditLedger;
+  originalBytes: Uint8Array;
+  graphBytes: Uint8Array;
+  sourceCaptures: Array<{ id: string; bytes: Uint8Array }>;
+} {
   const originalBytes = new TextEncoder().encode(originalText);
   const graphBytes = new TextEncoder().encode(graphText);
   const originalHash = sha256(originalBytes);
@@ -65,7 +71,7 @@ export function createShanghaiAiClaimCase(input: {
       inputMode: 'standalone_claim',
       contentHash: originalHash, capturedAt, artifactId: originalArtifact.id,
     },
-    artifacts: [originalArtifact, graphArtifact, ...sourceCaptureArtifacts],
+    artifacts: [originalArtifact, graphArtifact, ...(input.sourceArtifacts ?? sourceCaptureArtifacts)],
     blocks: [{
       id: 'block-1', kind: 'paragraph', locator: 'user message, sentence 1',
       textHash: originalHash, disposition: 'claim',
@@ -198,7 +204,7 @@ export function createShanghaiAiClaimCase(input: {
       actor, assessedAt: capturedAt, evidencePassageIds: ['passage-ccdi', 'passage-mayor', 'passage-chenliangyu'],
     }],
     credibilityRatings: [{
-      id: 'credibility-mayor-role', targetKind: 'claim', targetId: 'claim-mayor-role', level: 'moderate',
+      id: 'credibility-mayor-role', targetKind: 'claim', targetId: 'claim-mayor-role', level: 'insufficient',
       dimensions: {
         sourceQuality: 'very_high', evidenceDirectness: 'high', independence: 'moderate',
         consistency: 'high', temporalRelevance: 'high', scopeMatch: 'low',
@@ -270,5 +276,11 @@ export function createShanghaiAiClaimCase(input: {
     },
     status: 'completed', createdAt: capturedAt, completedAt: capturedAt,
   };
-  return { ledger, originalBytes, graphBytes };
+  return {
+    ledger, originalBytes, graphBytes,
+    sourceCaptures: Object.entries(sourceSnapshotTexts).map(([sourceId, text]) => ({
+      id: 'capture-' + sourceId,
+      bytes: new TextEncoder().encode(text),
+    })),
+  };
 }

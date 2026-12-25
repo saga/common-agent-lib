@@ -84,6 +84,9 @@ export const MemoryChangeProposalSchema = z.object({
   if (['update', 'merge', 'supersede'].includes(proposal.operation) && !proposal.proposedRecord) {
     ctx.addIssue({ code: 'custom', path: ['proposedRecord'], message: 'this operation requires proposedRecord.' });
   }
+  if (proposal.proposedRecord?.status && proposal.proposedRecord.status !== 'candidate') {
+    ctx.addIssue({ code: 'custom', path: ['proposedRecord', 'status'], message: 'Proposals cannot self-assign host-owned status; only candidate is allowed.' });
+  }
 });
 export type MemoryChangeProposal = z.infer<typeof MemoryChangeProposalSchema>;
 
@@ -149,9 +152,14 @@ export interface WorkingMemoryPolicy { maxItems: number; maxChars: number; keepI
 export interface WorkingMemoryResult { included: MemoryRecord[]; omitted: MemoryRecord[]; includedChars: number; omittedCount: number; }
 
 /** 从持久化记忆中构造有界工作记忆；被排除的记录仍可通过分页再次读取。 */
+function positiveWindowLimit(value: number, name: string): number {
+  if (!Number.isFinite(value) || value < 1) throw new Error(name + ' must be a finite number >= 1.');
+  return Math.max(1, Math.trunc(value));
+}
+
 export function buildWorkingMemory(records: MemoryRecord[], policy: WorkingMemoryPolicy): WorkingMemoryResult {
-  const maxItems = Math.max(1, Math.trunc(policy.maxItems));
-  const maxChars = Math.max(1, Math.trunc(policy.maxChars));
+  const maxItems = positiveWindowLimit(policy.maxItems, 'maxItems');
+  const maxChars = positiveWindowLimit(policy.maxChars, 'maxChars');
   const threshold = policy.keepImportanceAtLeast ?? 0.8;
   const now = Date.parse(policy.now ?? new Date().toISOString());
   if (!Number.isFinite(now)) throw new Error('Working memory policy now must be a valid ISO date.');
@@ -182,8 +190,8 @@ export function buildWorkingMemory(records: MemoryRecord[], policy: WorkingMemor
 /** 当活跃记忆超出窗口时挑出旧记录，供宿主生成归档摘要。 */
 export function selectArchiveCandidates(records: MemoryRecord[], policy: { maxActiveItems: number; maxActiveChars: number }): MemoryRecord[] {
   const active = records.filter((record) => record.lifecycle === 'active').sort((a, b) => a.sequence - b.sequence);
-  const maxItems = Math.max(1, Math.trunc(policy.maxActiveItems));
-  const maxChars = Math.max(1, Math.trunc(policy.maxActiveChars));
+  const maxItems = positiveWindowLimit(policy.maxActiveItems, 'maxActiveItems');
+  const maxChars = positiveWindowLimit(policy.maxActiveChars, 'maxActiveChars');
   const totalChars = active.reduce((sum, record) => sum + record.content.length, 0);
   if (active.length <= maxItems && totalChars <= maxChars) return [];
   const keepFrom = Math.max(0, active.length - maxItems);

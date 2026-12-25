@@ -238,10 +238,28 @@ export function parseWorkflowMarkdown(markdown: string): ParsedWorkflow {
   const routePattern = /^(?:[-*]\s+)?([A-Za-z0-9._:-]+)\s*->\s*([A-Za-z0-9._:-]+)\s*$/;
   const attrPattern = /^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*?)\s*$/;
 
+  let fence: { marker: string; length: number } | undefined;
+  const parseFenceStart = (line: string) => {
+    const match = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    return match ? { marker: match[1]![0]!, length: match[1]!.length } : undefined;
+  };
+
   for (let index = 0; index < lines.length; index += 1) {
     const lineNumber = index + 1;
     const raw = lines[index] ?? '';
     const trimmed = raw.trim();
+    if (fence) {
+      const markerChar = fence.marker === '`' ? '`' : '~';
+      if (new RegExp('^ {0,3}' + markerChar + '{' + fence.length + ',}[ \\t]*$').test(raw)) fence = undefined;
+      if (current) current.bodyLines.push(raw);
+      continue;
+    }
+    const fenceStart = parseFenceStart(raw);
+    if (fenceStart) {
+      fence = fenceStart;
+      if (current) current.bodyLines.push(raw);
+      continue;
+    }
     if (!trimmed) {
       if (current) current.bodyLines.push('');
       continue;

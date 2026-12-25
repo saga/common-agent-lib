@@ -18,3 +18,7 @@ test('validates already parsed provider output', () => {
 test('rejects invalid structured output', () => {
   assert.throws(() => validateStructuredOutput({ answer: 'ok' }, Schema), /count/);
 });
+test('extracts fenced JSON block even when surrounding text contains braces',()=>{
+ const raw='prefix {not json} ```json\n{"answer":"fenced","count":7}\n``` suffix {"x":1}';
+ assert.deepEqual(parseStructuredOutput(raw,Schema).value,{answer:'fenced',count:7});
+});

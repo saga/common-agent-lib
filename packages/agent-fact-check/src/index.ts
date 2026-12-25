@@ -291,7 +291,9 @@ export function compareNumericValues(input: {
   assertFiniteNonNegative(absoluteTolerance, 'absoluteTolerance');
   assertFiniteNonNegative(relativeTolerance, 'relativeTolerance');
   const difference = Math.abs(input.reportedValue - input.calculatedValue);
-  return difference <= Math.max(absoluteTolerance, Math.abs(input.calculatedValue) * relativeTolerance);
+  // Guard against IEEE-754 representation noise (e.g. 20.01 - 20 > 0.01).
+  const roundingGuard = Number.EPSILON * Math.max(1, Math.abs(input.reportedValue), Math.abs(input.calculatedValue)) * 4;
+  return difference - roundingGuard <= Math.max(absoluteTolerance, Math.abs(input.calculatedValue) * relativeTolerance);
 }
 
 /** Coverage is a transparent count, not a document truth score. */

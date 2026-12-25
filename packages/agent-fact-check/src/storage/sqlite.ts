@@ -116,7 +116,7 @@ export class SqliteFactCheckStore {
     if (!row) throw new Error('Unknown artifact: ' + id);
     const bytes = readFileSync(path.join(this.artifactDirectory, String(row.relative_path)));
     if (sha256(bytes) !== row.content_hash) throw new Error('Stored artifact hash mismatch: ' + id);
-    return bytes;
+    return new Uint8Array(bytes);
   }
 
   getArtifactReference(id: string): AuditArtifactReference | undefined {

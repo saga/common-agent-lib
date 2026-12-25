@@ -2,7 +2,7 @@ import * as z from 'zod';
 
 /** 从模型回复里提取最外层 JSON 对象；优先 fenced JSON，再退回首尾大括号。 */
 export function extractJsonObject(raw: string): string {
-  const fenced = raw.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced?.[1]) return fenced[1].trim();
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');

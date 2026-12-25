@@ -24,6 +24,7 @@ function readPath(input:unknown, path:string):unknown {
 }
 
 function compare(value:unknown, op:RuleOperator, expected:unknown):boolean {
+  if(value===undefined && op!=='exists') return false;
   if(op==='eq') return value===expected;
   if(op==='neq') return value!==expected;
   if(op==='gt') return typeof value==='number' && typeof expected==='number' && value>expected;

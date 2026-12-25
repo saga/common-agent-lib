@@ -60,7 +60,7 @@ export interface TraceContext {
 
 const DEFAULT_MAX_PAYLOAD_BYTES = 1024 * 1024;
 const DEFAULT_PREVIEW_CHARS = 4000;
-const SECRET_KEY = /authorization|(^|[_-])token($|[_-])|api[_-]?key|password|secret|cookie|credential|private[_-]?key/i;
+const SECRET_KEY = /authorization|token$|(^|[_-])token($|[_-])|api[_-]?key|password|secret|cookie|credential|private[_-]?key/i;
 const SECRET_VALUE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 
 function redactValue(value: unknown, key = ''): unknown {

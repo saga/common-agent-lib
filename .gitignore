@@ -10,7 +10,7 @@
 # Node modules, Cargo build output and dependency files
 **/node_modules/
 **/target/
-/package-lock.json
+**/dist/
 /yarn.lock
 
 # Environment files

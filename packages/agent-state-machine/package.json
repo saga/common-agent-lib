@@ -18,5 +18,9 @@
   },
   "engines": {
     "node": ">=24.13"
-  }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ]
 }

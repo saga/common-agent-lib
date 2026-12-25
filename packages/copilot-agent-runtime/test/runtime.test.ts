@@ -9,7 +9,7 @@ import {
   isCopilotWaitTimeout,
   resumeOrCreateCopilotSession,
 } from '../src/index.js';
-import type { CopilotClient, CopilotSession } from '@github/copilot-sdk';
+import type { CopilotClient, CopilotSession } from '@microsoft/copilot-sdk';
 import type {
   CopilotCreateSessionConfig,
   CopilotResumeSessionConfig,
@@ -119,7 +119,7 @@ test('captures per-call token usage and context occupancy, filling unreported fi
   ];
   let snapshotIndex = 0;
   const session = {
-    usage: { getMetrics: async () => snapshots[Math.min(snapshotIndex++, snapshots.length - 1)] },
+    rpc: { usage: { getMetrics: async () => snapshots[Math.min(snapshotIndex++, snapshots.length - 1)] } },
     on: (typeOrHandler: string | ((event: unknown) => void), maybeHandler?: (event: unknown) => void) => {
       const type = typeof typeOrHandler === 'function' ? '*' : typeOrHandler;
       const handler = typeof typeOrHandler === 'function' ? typeOrHandler : maybeHandler!;
@@ -173,8 +173,8 @@ test('captures per-call token usage and context occupancy, filling unreported fi
 
 test('forwards application-owned session policy callbacks to create and resume configs', async () => {
   const policy: CopilotSessionPolicy = {
-    onPermissionRequest: async () => ({ kind: 'approve-once' }),
-    onMcpAuthRequest: async () => ({ kind: 'cancelled' }),
+    permissions: { onRequest: async () => ({ kind: 'approve-once' }) },
+    mcp: { onAuthRequest: async () => ({ kind: 'cancelled' }) },
   };
   const createConfig = {
     sessionId: 'created-session',

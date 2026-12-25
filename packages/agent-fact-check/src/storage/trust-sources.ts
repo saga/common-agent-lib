@@ -11,6 +11,12 @@ import type {
   TrustSourceLevel, TrustedSourceReference,
 } from '../trust-sources.js';
 
+const TRUST_LEVELS: readonly string[] = ['unquestionable', 'very_high', 'reference'];
+const SOURCE_KINDS: readonly SourceKind[] = [
+  'primary', 'regulatory', 'audited_financial', 'peer_reviewed', 'official_statistics',
+  'research_organization', 'industry_report', 'news', 'technical_documentation', 'other',
+];
+
 const sha256 = (bytes: Uint8Array | string): string =>
   'sha256:' + createHash('sha256').update(bytes).digest('hex');
 

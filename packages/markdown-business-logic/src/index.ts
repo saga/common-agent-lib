@@ -215,8 +215,14 @@ export const ParsedBusinessLogicSchema = z.object({
 });
 export type ParsedBusinessLogic = z.infer<typeof ParsedBusinessLogicSchema>;
 
+interface EvidenceDraft {
+  kind: BusinessLogicEvidenceKind;
+  value: string;
+  line: number;
+}
+
 interface MutableEvidenceSection {
-  evidence: BusinessLogicEvidence[];
+  evidence: EvidenceDraft[];
   sourceMapping: Partial<Omit<BusinessLogicSourceMapping, 'uri'>>;
 }
 
@@ -323,8 +329,6 @@ function updateSourceMapping(section: MutableEvidenceSection, key: string, value
     return false;
   }
 
-  const lastSource = [...section.evidence].reverse().find((item) => item.kind === 'source');
-  if (lastSource) lastSource.sourceMapping = sourceMappingFromReference(lastSource.reference, section.sourceMapping);
   return true;
 }
 
@@ -436,30 +440,44 @@ export function parseBusinessLogicMarkdown(markdown: string): ParsedBusinessLogi
     section: MutableEvidenceSection,
     kind: BusinessLogicEvidenceKind,
     value: string,
-    ownerId: string,
     line: number,
+  ) => {
+    section.evidence.push({ kind, value, line });
+  };
+
+  // Materialize after the section's attributes are read so sourceRange/sourceStartLine
+  // written after `source:` still apply to that source evidence.
+  const parseSectionEvidence = (
+    section: MutableEvidenceSection,
+    ownerId: string,
     blockId?: string,
     claimId?: string,
-  ) => {
-    try {
-      section.evidence.push(parseEvidenceValue(
-        kind, value, ownerId + '.evidence-' + (section.evidence.length + 1), line, section.sourceMapping,
-      ));
-    } catch (error) {
-      addIssue(
-        kind === 'source' ? 'invalid-source-mapping' : 'empty-evidence',
-        line,
-        error instanceof Error ? error.message : 'Evidence 格式无效。',
-        blockId,
-        claimId,
-      );
+  ): BusinessLogicEvidence[] => {
+    const parsed: BusinessLogicEvidence[] = [];
+    for (const draft of section.evidence) {
+      try {
+        parsed.push(parseEvidenceValue(
+          draft.kind, draft.value, ownerId + '.evidence-' + (parsed.length + 1), draft.line, section.sourceMapping,
+        ));
+      } catch (error) {
+        addIssue(
+          draft.kind === 'source' ? 'invalid-source-mapping' : 'empty-evidence',
+          draft.line,
+          error instanceof Error ? error.message : 'Evidence 格式无效。',
+          blockId,
+          claimId,
+        );
+      }
     }
+    return parsed;
   };
 
   const finishClaim = () => {
     if (!claim || !block) return;
     const statement = claim.bodyLines.join('\n').trim();
-    const evidenceIds = materializeEvidence(claim.id, [...block.evidence, ...claim.evidence], allEvidence);
+    const blockEvidence = parseSectionEvidence(block, block.id, block.id);
+    const claimEvidence = parseSectionEvidence(claim, claim.id, block.id, claim.id);
+    const evidenceIds = materializeEvidence(claim.id, [...blockEvidence, ...claimEvidence], allEvidence);
     const parsedStatus = BusinessLogicStatusSchema.safeParse(claim.attributes.status ?? block.attributes.status ?? 'unknown');
 
     if (!parsedStatus.success || parsedStatus.data === 'confirmed') {
@@ -492,7 +510,7 @@ export function parseBusinessLogicMarkdown(markdown: string): ParsedBusinessLogi
     const body = block.bodyLines.join('\n').trim();
 
     if (!block.explicitClaims && body) {
-      const evidenceIds = materializeEvidence(block.id + '.claim', block.evidence, allEvidence);
+      const evidenceIds = materializeEvidence(block.id + '.claim', parseSectionEvidence(block, block.id, block.id), allEvidence);
       const parsedStatus = BusinessLogicStatusSchema.safeParse(block.attributes.status ?? 'unknown');
       if (!parsedStatus.success || parsedStatus.data === 'confirmed') {
         addIssue(
@@ -539,7 +557,7 @@ export function parseBusinessLogicMarkdown(markdown: string): ParsedBusinessLogi
     claimId?: string,
   ) => {
     if (key === 'source' || key === 'document' || key === 'data' || key === 'evidence') {
-      addEvidence(section, key === 'evidence' ? 'other' : key, value, ownerId, line, blockId, claimId);
+      addEvidence(section, key === 'evidence' ? 'other' : key, value, line);
     } else if (key.startsWith('source')) {
       try {
         if (!updateSourceMapping(section, key, value)) {
@@ -650,11 +668,12 @@ export function parseBusinessLogicMarkdown(markdown: string): ParsedBusinessLogi
     const active = claim ?? block ?? logic;
     const bodyStarted = claim?.bodyStarted ?? block?.bodyStarted ?? logic?.bodyStarted ?? false;
     if (attribute && active && !bodyStarted) {
-      const key = attribute[1]!.toLowerCase();
+      const rawKey = attribute[1]!;
       const value = attribute[2] ?? '';
       const allowed = claim ? claimAttributes : block ? blockAttributes : rootAttributes;
-      if (!allowed.has(key)) {
-        addIssue('unknown-attribute', line, '不支持的业务逻辑属性：' + key, block?.id, claim?.id);
+      const key = [...allowed].find((candidate) => candidate.toLowerCase() === rawKey.toLowerCase());
+      if (!key) {
+        addIssue('unknown-attribute', line, '不支持的业务逻辑属性：' + rawKey, block?.id, claim?.id);
       } else {
         setAttribute(active, key, value, line, claim?.id ?? block?.id ?? logic!.id, block?.id, claim?.id);
       }
@@ -673,7 +692,7 @@ export function parseBusinessLogicMarkdown(markdown: string): ParsedBusinessLogi
     return { issues };
   }
 
-  logic.evidence.forEach((evidence, index) => {
+  parseSectionEvidence(logic, logic.id).forEach((evidence, index) => {
     allEvidence.push({ ...evidence, id: logic!.id + '.evidence-' + (index + 1) });
   });
 

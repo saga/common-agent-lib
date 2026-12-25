@@ -10,9 +10,10 @@
     "build": "npm run build -ws",
     "test": "npm run test -ws",
     "typecheck": "npm run typecheck -ws",
+    "verify:pack": "node scripts/verify-pack.mjs",
     "pretest": "npm run build --workspace=@saga/agent-contracts",
     "pretypecheck": "npm run build --workspace=@saga/agent-contracts",
-    "verify": "npm run build -ws && npm run typecheck -ws && npm run test -ws"
+    "verify": "npm run build -ws && npm run typecheck -ws && npm run test -ws && npm run verify:pack"
   },
   "engines": {
     "node": ">=22.13"
